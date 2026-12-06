@@ -120,6 +120,12 @@ export class HudOverlay {
   private skillBarEl!: HTMLElement;
   private skillBlockEl!: HTMLElement;
   private orderTextEl!: HTMLElement;
+  private patronNameEl!: HTMLElement;
+  private ailmentEl!: HTMLElement;
+  private mealWantedEl!: HTMLElement;
+  private ingredientsEl!: HTMLElement;
+  private ingredientsProgressEl!: HTMLElement;
+  private spellsSublineEl!: HTMLElement;
   private statusToastEl!: HTMLElement;
   private unifiedBarEl!: HTMLElement;
   private micBtn!: HTMLButtonElement;
@@ -154,6 +160,10 @@ export class HudOverlay {
   private guideOpen = false;
   private chronicleOpen = false;
   private victoryOpen = false;
+  private chronicleOpenedAt = 0;
+  private guideOpenedAt = 0;
+  private lastChronicleKey = '';
+  private lastGuideKey = '';
   private micStatus: MicStatus = 'off';
   private muted = false;
   private transientStatus: string | null = null;
@@ -169,6 +179,20 @@ export class HudOverlay {
     this.root.setAttribute('aria-label', "Alchemist's Hearth Kitchen Controls");
     this.buildDom();
     document.body.appendChild(this.root);
+    // Mount modals directly on document.body so they are never trapped inside a lower stacking context
+    document.body.append(this.chronicleModal, this.victoryModal, this.guideModal);
+  }
+
+  private isolateInteractiveSurface(el: HTMLElement, blockWheel = false): void {
+    const stop = (event: Event) => {
+      event.stopPropagation();
+    };
+    el.addEventListener('pointerdown', stop);
+    el.addEventListener('mousedown', stop);
+    el.addEventListener('touchstart', stop, { passive: true });
+    if (blockWheel) {
+      el.addEventListener('wheel', stop, { passive: true });
+    }
   }
 
   private buildDom(): void {
@@ -177,6 +201,7 @@ export class HudOverlay {
     unifiedBar.className = 'hud-unified-bar';
     unifiedBar.setAttribute('aria-label', 'Alchemist Status & Active Remedy');
     this.unifiedBarEl = unifiedBar;
+    this.isolateInteractiveSurface(unifiedBar);
 
     const statsCluster = document.createElement('div');
     statsCluster.className = 'hud-stats-cluster';
@@ -214,24 +239,55 @@ export class HudOverlay {
     this.skillStepEl = statsCluster.querySelector('#hud-skill-step')!;
     this.skillBarEl = statsCluster.querySelector('#hud-skill-bar')!;
 
-    const missionCluster = document.createElement('div');
-    missionCluster.className = 'hud-mission-cluster';
-
-    this.orderTextEl = document.createElement('div');
-    this.orderTextEl.id = 'hud-order';
-    this.orderTextEl.className = 'hud-mission-primary';
-    this.orderTextEl.dataset.testid = 'hud-order';
-    this.orderTextEl.textContent = 'Lady Isolde · Float-Hiccups → Moonmilk Griffin Fondue';
+    // Row 1: Compact Utility Strip (Stats · Non-destructive Inline Alert · Actions)
+    const topRow = document.createElement('div');
+    topRow.className = 'hud-top-row';
 
     this.statusToastEl = document.createElement('div');
-    this.statusToastEl.id = 'hud-formula';
-    this.statusToastEl.className = 'hud-mission-secondary hud-status-line';
-    this.statusToastEl.dataset.testid = 'hud-formula';
+    this.statusToastEl.id = 'hud-alert';
+    this.statusToastEl.className = 'hud-alert-inline is-empty';
+    this.statusToastEl.dataset.testid = 'hud-alert';
     this.statusToastEl.setAttribute('role', 'status');
     this.statusToastEl.setAttribute('aria-live', 'polite');
-    this.statusToastEl.textContent = '○ Griffin Wing + ○ Moonmilk · ○ Swirl ×1';
 
-    missionCluster.append(this.orderTextEl, this.statusToastEl);
+    // Row 2: Breathable Structured Patient & Prioritized Ingredients Band
+    const orderBand = document.createElement('div');
+    orderBand.id = 'hud-order';
+    orderBand.className = 'hud-order-band';
+    orderBand.dataset.testid = 'hud-order';
+    orderBand.innerHTML = `
+      <div class="hud-field hud-field-patron">
+        <span class="hud-field-label">Patron Name</span>
+        <span class="hud-field-value hud-patron-name" id="hud-patron" data-testid="hud-patron">Lady Isolde</span>
+      </div>
+      <div class="hud-field hud-field-ailment">
+        <span class="hud-field-label">Ailment</span>
+        <span class="hud-field-value hud-ailment-inline" id="hud-ailment" data-testid="hud-ailment">Float-Hiccups</span>
+      </div>
+      <div class="hud-field hud-field-meal">
+        <span class="hud-field-label">Meal Wanted</span>
+        <span class="hud-field-value hud-cure-name" id="hud-meal" data-testid="hud-meal">Moonmilk Griffin Fondue</span>
+      </div>
+      <div class="hud-field hud-field-ingredients">
+        <div class="hud-field-head">
+          <span class="hud-field-label hud-field-label-priority">Ingredients</span>
+          <span class="hud-ing-progress" id="hud-ing-progress">0/2</span>
+        </div>
+        <div class="hud-ingredients-list" id="hud-formula" data-testid="hud-formula">
+          <span class="check-item">○ Griffin Wing</span><span class="check-sep">+</span><span class="check-item">○ Moonmilk</span>
+        </div>
+        <div class="hud-spells-subline" id="hud-spells-subline" data-testid="hud-spells">
+          <span class="hud-spells-tag">Spells:</span> <span class="check-item is-req">○ Swirl ×1</span>
+        </div>
+      </div>
+    `;
+    this.orderTextEl = orderBand;
+    this.patronNameEl = orderBand.querySelector('#hud-patron')!;
+    this.ailmentEl = orderBand.querySelector('#hud-ailment')!;
+    this.mealWantedEl = orderBand.querySelector('#hud-meal')!;
+    this.ingredientsEl = orderBand.querySelector('#hud-formula')!;
+    this.ingredientsProgressEl = orderBand.querySelector('#hud-ing-progress')!;
+    this.spellsSublineEl = orderBand.querySelector('#hud-spells-subline')!;
 
     const actions = document.createElement('div');
     actions.className = 'hud-actions-cluster';
@@ -249,7 +305,9 @@ export class HudOverlay {
       </svg>
       <span>Chronicle</span>
     `;
-    this.chronicleBtn.addEventListener('click', () => {
+    this.chronicleBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       this.chronicleBtn.blur();
       this.callbacks.onToggleChronicle();
     });
@@ -267,7 +325,9 @@ export class HudOverlay {
       </svg>
       <span>Grimoire</span>
     `;
-    this.guideBtn.addEventListener('click', () => {
+    this.guideBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       this.guideBtn.blur();
       this.callbacks.onToggleGuide();
     });
@@ -333,7 +393,8 @@ export class HudOverlay {
     this.hereticActionsEl.append(this.hereticPayBtn, this.hereticDefyBtn);
 
     actions.append(this.hereticActionsEl, this.chronicleBtn, this.guideBtn, this.micBtn, this.muteBtn);
-    unifiedBar.append(statsCluster, missionCluster, actions);
+    topRow.append(statsCluster, this.statusToastEl, actions);
+    unifiedBar.append(topRow, orderBand);
     this.root.appendChild(unifiedBar);
 
     // 2. Unified Collapsible Bottom Control Dock
@@ -354,6 +415,7 @@ export class HudOverlay {
 
     this.dockEl = document.createElement('div');
     this.dockEl.className = 'hud-dock';
+    this.isolateInteractiveSurface(this.dockEl);
 
     // Row A: Ingredients (5 Base + 2 Rare — UNCHANGED!)
     const ingGroup = document.createElement('div');
@@ -481,10 +543,12 @@ export class HudOverlay {
     // 3. Alchemist's Story Chronicle & Consequence Schematic Modal
     this.chronicleModal = document.createElement('div');
     this.chronicleModal.id = 'chronicle-modal';
+    this.chronicleModal.dataset.testid = 'chronicle-modal';
     this.chronicleModal.className = 'grimoire-backdrop is-hidden';
     this.chronicleModal.setAttribute('role', 'dialog');
     this.chronicleModal.setAttribute('aria-modal', 'true');
     this.chronicleModal.setAttribute('aria-labelledby', 'chronicle-title');
+    this.isolateInteractiveSurface(this.chronicleModal, true);
     this.chronicleModal.innerHTML = `
       <div class="grimoire-panel chronicle-panel">
         <div class="grimoire-header">
@@ -545,15 +609,17 @@ export class HudOverlay {
     this.chronicleLogList = this.chronicleModal.querySelector('#chronicle-log')!;
 
     const chronicleCloseBtn = this.chronicleModal.querySelector('.chronicle-close') as HTMLButtonElement;
-    chronicleCloseBtn.addEventListener('click', () => {
+    chronicleCloseBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       this.callbacks.onToggleChronicle(false);
     });
     this.chronicleModal.addEventListener('click', (event) => {
-      if (event.target === this.chronicleModal) {
+      if (event.target === this.chronicleModal && performance.now() - this.chronicleOpenedAt > 150) {
+        event.stopPropagation();
         this.callbacks.onToggleChronicle(false);
       }
     });
-    this.root.appendChild(this.chronicleModal);
 
     // 4. Story Climax Celebration Modal
     this.victoryModal = document.createElement('div');
@@ -562,6 +628,7 @@ export class HudOverlay {
     this.victoryModal.setAttribute('role', 'dialog');
     this.victoryModal.setAttribute('aria-modal', 'true');
     this.victoryModal.setAttribute('aria-labelledby', 'victory-title');
+    this.isolateInteractiveSurface(this.victoryModal, true);
     this.victoryModal.innerHTML = `
       <div class="grimoire-panel victory-panel">
         <div class="grimoire-header victory-header">
@@ -589,23 +656,28 @@ export class HudOverlay {
     const victoryChronicleBtn = this.victoryModal.querySelector('.victory-chronicle-btn') as HTMLButtonElement;
     victoryCloseBtn.addEventListener('click', () => this.setVictoryOpen(false));
     victoryContinueBtn.addEventListener('click', () => this.setVictoryOpen(false));
-    victoryChronicleBtn.addEventListener('click', () => {
+    victoryChronicleBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       this.setVictoryOpen(false);
       this.callbacks.onToggleChronicle(true);
     });
     this.victoryModal.addEventListener('click', (event) => {
       if (event.target === this.victoryModal) {
+        event.stopPropagation();
         this.setVictoryOpen(false);
       }
     });
-    this.root.appendChild(this.victoryModal);
 
     // 5. Clickable Astroneer Grimoire Instructions Guide Modal
     this.guideModal = document.createElement('div');
+    this.guideModal.id = 'grimoire-modal';
+    this.guideModal.dataset.testid = 'grimoire-modal';
     this.guideModal.className = 'grimoire-backdrop is-hidden';
     this.guideModal.setAttribute('role', 'dialog');
     this.guideModal.setAttribute('aria-modal', 'true');
     this.guideModal.setAttribute('aria-labelledby', 'grimoire-title');
+    this.isolateInteractiveSurface(this.guideModal, true);
     this.guideModal.innerHTML = `
       <div class="grimoire-panel">
         <div class="grimoire-header">
@@ -713,16 +785,17 @@ export class HudOverlay {
     this.guideRecipeList = this.guideModal.querySelector('#grimoire-recipe-list')!;
 
     const closeBtn = this.guideModal.querySelector('.grimoire-close') as HTMLButtonElement;
-    closeBtn.addEventListener('click', () => {
+    closeBtn.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       this.callbacks.onToggleGuide(false);
     });
     this.guideModal.addEventListener('click', (event) => {
-      if (event.target === this.guideModal) {
+      if (event.target === this.guideModal && performance.now() - this.guideOpenedAt > 150) {
+        event.stopPropagation();
         this.callbacks.onToggleGuide(false);
       }
     });
-
-    this.root.appendChild(this.guideModal);
   }
 
   setVisible(visible: boolean): void {
@@ -731,6 +804,9 @@ export class HudOverlay {
 
   setGuideOpen(open: boolean): void {
     this.guideOpen = open;
+    if (open) {
+      this.guideOpenedAt = performance.now();
+    }
     this.guideModal.classList.toggle('is-hidden', !open);
     this.guideBtn.setAttribute('aria-expanded', String(open));
     document.body.dataset.guide = open ? 'open' : 'closed';
@@ -742,6 +818,9 @@ export class HudOverlay {
 
   setChronicleOpen(open: boolean): void {
     this.chronicleOpen = open;
+    if (open) {
+      this.chronicleOpenedAt = performance.now();
+    }
     this.chronicleModal.classList.toggle('is-hidden', !open);
     this.chronicleBtn.setAttribute('aria-expanded', String(open));
     document.body.dataset.chronicle = open ? 'open' : 'closed';
@@ -812,6 +891,7 @@ export class HudOverlay {
       message.startsWith('✗') || message.includes('MALPRACTICE') || message.includes('Wrong Remedy') || message.includes('Under-Infused');
     const isCure = message.startsWith('✓') || message.startsWith('★');
     this.statusToastEl.textContent = message;
+    this.statusToastEl.classList.remove('is-empty');
     this.statusToastEl.classList.toggle('is-penalty', isPenalty);
     this.statusToastEl.classList.toggle('is-cure', isCure);
     this.statusToastEl.classList.add('is-alert');
@@ -841,6 +921,8 @@ export class HudOverlay {
     this.transientStatus = null;
     this.transientStatusUntil = 0;
     this.lastShownStatus = '';
+    this.statusToastEl.textContent = '';
+    this.statusToastEl.classList.add('is-empty');
     this.statusToastEl.classList.remove('is-penalty', 'is-cure', 'is-alert', 'is-updated');
     this.unifiedBarEl.classList.remove('is-penalty', 'is-cure');
   }
@@ -921,42 +1003,59 @@ export class HudOverlay {
       this.hereticDefyBtn.title = `Defy ${enc.envoy.name}: keep Crowns, lose ${enc.defyRepSteps}/10 Reputation`;
     }
 
-    this.orderTextEl.innerHTML =
-      `<strong class="hud-patron-name">${escapeHtml(brief.patronName)}</strong>` +
-      `<span class="hud-ailment-inline" style="color:${escapeHtml(brief.ailmentColor)}"> · ${escapeHtml(brief.ailmentShort)}</span>` +
-      `<span class="hud-mission-arrow"> → </span>` +
-      `<strong class="hud-cure-name">${escapeHtml(brief.cureName)}</strong>`;
+    // Always keep Patron Name, Ailment, Meal Wanted & prioritized Ingredients visible
+    this.patronNameEl.textContent = brief.patronName;
+    this.ailmentEl.textContent = brief.ailmentShort;
+    this.ailmentEl.style.color = brief.ailmentColor;
+    this.mealWantedEl.textContent = brief.cureName;
+
+    const doneCount = brief.ingredientChecks.filter((item) => item.done).length;
+    const totalCount = brief.ingredientChecks.length;
+    this.ingredientsProgressEl.textContent = brief.dishPlated
+      ? 'PLATED'
+      : brief.cureReadyInPot
+        ? 'READY'
+        : `${doneCount}/${totalCount}`;
+    this.ingredientsProgressEl.classList.toggle(
+      'is-complete',
+      brief.dishPlated || brief.cureReadyInPot || (totalCount > 0 && doneCount === totalCount),
+    );
+
+    const ingHtml = brief.ingredientChecks
+      .map(
+        (item) =>
+          `<span class="hud-ing-item${item.done ? ' is-done' : ''}">${item.done ? '✓' : '○'} ${escapeHtml(item.label)}</span>`,
+      )
+      .join('<span class="check-sep">+</span>');
+    this.ingredientsEl.innerHTML = ingHtml;
+
+    if (brief.dishPlated) {
+      this.spellsSublineEl.innerHTML =
+        `<span class="check-item is-ready">✓ ${escapeHtml(brief.formulaLine)}</span>`;
+    } else {
+      const spellHtml = brief.spellChecks
+        .map(
+          (item) =>
+            `<span class="check-item${item.done ? ' is-done' : item.required ? ' is-req' : ' is-opt'}">${item.done ? '✓' : item.required ? '○' : '★'} ${escapeHtml(item.label)}</span>`,
+        )
+        .join('<span class="check-sep">·</span>');
+      const readySuffix = brief.cureReadyInPot
+        ? '<span class="check-sep">·</span><span class="check-item is-ready">Ready to Brew!</span>'
+        : '';
+      this.spellsSublineEl.innerHTML = spellHtml
+        ? `<span class="hud-spells-tag">Spells:</span> ${spellHtml}${readySuffix}`
+        : readySuffix || '<span class="hud-spells-tag">No required spells</span>';
+    }
 
     if (this.transientStatus && performance.now() < this.transientStatusUntil) {
       this.updateStatusAlert(this.transientStatus);
     } else {
       this.transientStatus = null;
       this.lastShownStatus = '';
+      this.statusToastEl.textContent = '';
+      this.statusToastEl.classList.add('is-empty');
       this.statusToastEl.classList.remove('is-penalty', 'is-cure', 'is-alert');
       this.unifiedBarEl.classList.remove('is-penalty', 'is-cure');
-
-      if (brief.dishPlated) {
-        this.statusToastEl.innerHTML =
-          `<span class="check-item is-done">✓ ${escapeHtml(brief.formulaLine)}</span>`;
-      } else {
-        const ingHtml = brief.ingredientChecks
-          .map(
-            (item) =>
-              `<span class="check-item${item.done ? ' is-done' : ''}">${item.done ? '✓' : '○'} ${escapeHtml(item.label)}</span>`,
-          )
-          .join('<span class="check-sep"> + </span>');
-        const spellHtml = brief.spellChecks
-          .map(
-            (item) =>
-              `<span class="check-item${item.done ? ' is-done' : item.required ? ' is-req' : ' is-opt'}">${item.done ? '✓' : item.required ? '○' : '★'} ${escapeHtml(item.label)}</span>`,
-          )
-          .join('<span class="check-sep"> · </span>');
-        const readySuffix = brief.cureReadyInPot
-          ? '<span class="check-sep"> · </span><span class="check-item is-ready">Ready to Brew!</span>'
-          : '';
-        this.statusToastEl.innerHTML =
-          `${ingHtml}${spellHtml ? `<span class="check-sep"> · </span>${spellHtml}` : ''}${readySuffix}`;
-      }
     }
 
     // Update ingredient chips
@@ -1034,12 +1133,41 @@ export class HudOverlay {
           : 'Say "Hands!" (Serve)'
         : 'Say "Hands!"';
 
-    // Sync Story Chronicle modal content
-    const pct = Math.min(100, Math.round((snapshot.ailmentsCured / snapshot.storyGoalCures) * 100));
-    this.chronicleProgressFill.style.width = `${pct}%`;
-    this.chronicleProgressLabel.textContent = snapshot.storyCompleted
-      ? `${snapshot.ailmentsCured} Patrons Cured (Endless Healing Active!)`
-      : `${snapshot.ailmentsCured} / ${snapshot.storyGoalCures} Patrons Cured`;
+    // Sync Story Chronicle modal content only when chronicle-relevant state changes
+    // (prevents scroll resets or detaching buttons mid-click while Chronicle is open)
+    const chronicleKey = [
+      chapter.chapterNumber,
+      snapshot.ailmentsCured,
+      snapshot.storyCompleted,
+      snapshot.crowns,
+      snapshot.reputation,
+      snapshot.skillLevel,
+      snapshot.skillProgress,
+      snapshot.cureStreak,
+      snapshot.mistakesMade,
+      snapshot.seatedPatrons.join(','),
+      order.patronName,
+      order.ailmentId,
+      order.desiredRecipeId,
+      enc?.id ?? '',
+      enc?.disposition ?? '',
+      enc?.attemptsFailed ?? 0,
+      snapshot.patientsServedSinceHeretic,
+      snapshot.nextHereticVisitAt,
+      snapshot.hereticVisitsCount,
+      snapshot.hereticTrialsWon,
+      snapshot.hereticHistory.length,
+      snapshot.consequenceHistory.length,
+      snapshot.cureHistory.length,
+    ].join('|');
+
+    if (chronicleKey !== this.lastChronicleKey) {
+      this.lastChronicleKey = chronicleKey;
+      const pct = Math.min(100, Math.round((snapshot.ailmentsCured / snapshot.storyGoalCures) * 100));
+      this.chronicleProgressFill.style.width = `${pct}%`;
+      this.chronicleProgressLabel.textContent = snapshot.storyCompleted
+        ? `${snapshot.ailmentsCured} Patrons Cured (Endless Healing Active!)`
+        : `${snapshot.ailmentsCured} / ${snapshot.storyGoalCures} Patrons Cured`;
 
     this.chronicleChapterEl.innerHTML = `
       <div class="chronicle-chapter-badge">CHAPTER ${chapter.chapterNumber} OF ${STORY_CHAPTERS.length}</div>
@@ -1355,11 +1483,15 @@ export class HudOverlay {
     } else {
       this.chronicleLogList.innerHTML = hereticLogHtml + incidentHtml + cureHtml;
     }
+    }
 
-    // Sync Grimoire Rare Unlocks & 18-Recipe Compendium dynamically
-    this.guideRareList.innerHTML = RARE_INGREDIENTS.map((ing) => {
-      const unlocked = snapshot.unlockedRare.includes(ing.id);
-      return `
+    // Sync Grimoire Rare Unlocks & 18-Recipe Compendium only when unlocked/discovered state changes
+    const guideKey = `${snapshot.unlockedRare.join(',')}|${snapshot.discoveredRecipes.join(',')}`;
+    if (guideKey !== this.lastGuideKey) {
+      this.lastGuideKey = guideKey;
+      this.guideRareList.innerHTML = RARE_INGREDIENTS.map((ing) => {
+        const unlocked = snapshot.unlockedRare.includes(ing.id);
+        return `
         <div class="rare-card ${unlocked ? 'is-unlocked' : ''}">
           <div class="rare-head">
             <span class="chip-swatch" style="background:${ing.colorHex}"></span>
@@ -1370,27 +1502,27 @@ export class HudOverlay {
           <p class="rare-hint"><strong>Unlock Path:</strong> ${escapeHtml(ing.unlockHint ?? '')}</p>
         </div>
       `;
-    }).join('');
+      }).join('');
 
-    this.guideRecipeList.innerHTML = RECIPES.map((recipe) => {
-      const discovered = snapshot.discoveredRecipes.includes(recipe.id);
-      const reqNames = recipe.required.map((id) => getIngredientById(id).shortName).join(' + ');
-      const tags = getRecipeSpellRequirementTags(recipe);
-      const tierLine =
-        tags.length > 0
-          ? `<div class="recipe-tiers">${tags
-              .map((t) => `<span class="recipe-tier-badge">${escapeHtml(t)}</span>`)
-              .join('')}</div>`
-          : recipe.preferredSpell
-            ? `<div class="recipe-tiers"><span class="recipe-tier-badge is-optional">Bonus: ${escapeHtml(recipe.preferredSpell)}</span></div>`
+      this.guideRecipeList.innerHTML = RECIPES.map((recipe) => {
+        const discovered = snapshot.discoveredRecipes.includes(recipe.id);
+        const reqNames = recipe.required.map((id) => getIngredientById(id).shortName).join(' + ');
+        const tags = getRecipeSpellRequirementTags(recipe);
+        const tierLine =
+          tags.length > 0
+            ? `<div class="recipe-tiers">${tags
+                .map((t) => `<span class="recipe-tier-badge">${escapeHtml(t)}</span>`)
+                .join('')}</div>`
+            : recipe.preferredSpell
+              ? `<div class="recipe-tiers"><span class="recipe-tier-badge is-optional">Bonus: ${escapeHtml(recipe.preferredSpell)}</span></div>`
+              : '';
+        const ailment = getAilmentForRecipe(recipe.id);
+        const cureLine = recipe.rare
+          ? `<p class="recipe-cure is-panacea">✦ Universal Panacea — Cures ANY Ailment!</p>`
+          : ailment
+            ? `<p class="recipe-cure">Cures: <strong style="color:${escapeHtml(ailment.colorHex)}">${escapeHtml(ailment.name)}</strong></p>`
             : '';
-      const ailment = getAilmentForRecipe(recipe.id);
-      const cureLine = recipe.rare
-        ? `<p class="recipe-cure is-panacea">✦ Universal Panacea — Cures ANY Ailment!</p>`
-        : ailment
-          ? `<p class="recipe-cure">Cures: <strong style="color:${escapeHtml(ailment.colorHex)}">${escapeHtml(ailment.name)}</strong></p>`
-          : '';
-      return `
+        return `
         <div class="recipe-card ${discovered ? 'is-discovered' : ''} ${recipe.rare ? 'is-rare' : ''}">
           <div class="recipe-head">
             <strong>${escapeHtml(recipe.name)}</strong>
@@ -1401,7 +1533,8 @@ export class HudOverlay {
           ${cureLine}
         </div>
       `;
-    }).join('');
+      }).join('');
+    }
 
     document.body.dataset.baseIngredients = String(BASE_INGREDIENTS.length);
   }
@@ -1411,6 +1544,9 @@ export class HudOverlay {
       window.clearTimeout(this.statusFlashTimer);
       this.statusFlashTimer = null;
     }
+    this.chronicleModal.remove();
+    this.victoryModal.remove();
+    this.guideModal.remove();
     this.root.remove();
   }
 }

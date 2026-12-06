@@ -55,6 +55,11 @@ import {
   buildPinchReferencePose,
 } from '../xr/gestureTutorialData';
 import {
+  TAVERN_POLES,
+  TAVERN_SEATS,
+  auditTavernSeatingLayout,
+} from '../scene/tavernLayout';
+import {
   bindHandTrackingVRSessionManager,
   requestHandTrackingVRSession,
   type WebXRSessionManagerLike,
@@ -1118,3 +1123,32 @@ test('Ashen Orthodoxy encounters support Culinary Trial pass/backlash, Pay Tithe
   assert.equal(engine.getSnapshot().activeHereticEncounter, null);
   assert.ok(engine.getSnapshot().hereticHistory.length >= 6);
 });
+
+test('tavern spatial layout keeps every seated NPC and Heretic Envoy completely unobstructed by poles with generous seating space', () => {
+  assert.equal(TAVERN_SEATS.length, SEATED_PATRON_COUNT);
+  assert.ok(TAVERN_POLES.length >= 6, 'expected pergola pillars and perimeter lantern posts to be audited');
+
+  const audit = auditTavernSeatingLayout();
+  assert.equal(
+    audit.ok,
+    true,
+    `Expected zero pole/spacing obstructions, found:\n${audit.issues.join('\n')}`,
+  );
+  assert.ok(
+    audit.minPoleToSeatDist >= 1.25,
+    `Expected >= 1.25m clearance from any pole to any seat, got ${audit.minPoleToSeatDist.toFixed(2)}m`,
+  );
+  assert.ok(
+    audit.minPoleToSightlineClearance >= 0.55,
+    `Expected >= 0.55m clearance from any pole to any camera->NPC sightline, got ${audit.minPoleToSightlineClearance.toFixed(2)}m`,
+  );
+  assert.ok(
+    audit.minInterSeatDist >= 1.05,
+    `Expected >= 1.05m physical space between seats, got ${audit.minInterSeatDist.toFixed(2)}m`,
+  );
+  assert.ok(
+    audit.minInterSeatAzimuthDeg >= 9.5,
+    `Expected >= 9.5 deg horizontal viewing separation between seats, got ${audit.minInterSeatAzimuthDeg.toFixed(1)} deg`,
+  );
+});
+

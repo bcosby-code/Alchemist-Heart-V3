@@ -173,7 +173,7 @@ export class WaiterCharacter {
     this.group.position.copy(spawnPos);
     this.group.visible = true;
 
-    this.group.rotation.y = Math.atan2(-1.4, 0.85);
+    this.group.rotation.y = Math.atan2(-0.55, 1.85);
 
     this.floatRig.position.y = 1.24;
     this.group.add(this.floatRig);
@@ -359,21 +359,21 @@ export class WaiterCharacter {
   }
 
   private buildSafePath(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3[] {
-    // If crossing between the right side (x > 0.3) and left side (x < -0.3) of the cooktop,
-    // glide smoothly behind the open-air bar pergola (z ~ -2.35) so Palmo never clips the counter!
+    // Glide smoothly through the wide open corridor (z = -2.18) behind the hearth cooktop
+    // so Palmo never clips the counter, tables, or seated patrons!
     const crossesCounter =
       (from.x > 0.25 && to.x < -0.25) || (from.x < -0.25 && to.x > 0.25);
     if (crossesCounter) {
       if (from.x > to.x) {
         return [
-          new THREE.Vector3(1.85, 0, -2.35),
-          new THREE.Vector3(-0.95, 0, -2.42),
+          new THREE.Vector3(1.55, 0, -2.15),
+          new THREE.Vector3(-0.95, 0, -2.18),
           to.clone(),
         ];
       }
       return [
-        new THREE.Vector3(-0.95, 0, -2.42),
-        new THREE.Vector3(1.85, 0, -2.35),
+        new THREE.Vector3(-0.95, 0, -2.18),
+        new THREE.Vector3(1.55, 0, -2.15),
         to.clone(),
       ];
     }
@@ -466,7 +466,7 @@ export class WaiterCharacter {
         this.group.position.x += (dx / dist) * step;
         this.group.position.z += (dz / dist) * step;
       }
-      const idleYaw = Math.atan2(-1.4, 0.85) + Math.sin(this.elapsed * 0.8) * 0.14;
+      const idleYaw = Math.atan2(-0.55, 1.85) + Math.sin(this.elapsed * 0.8) * 0.14;
       this.group.rotation.y = THREE.MathUtils.damp(this.group.rotation.y, idleYaw, 5, dt);
       this.bodyTiltGroup.rotation.z = Math.sin(this.elapsed * 1.9) * 0.07;
       this.bodyTiltGroup.rotation.x = THREE.MathUtils.damp(this.bodyTiltGroup.rotation.x, 0, 8, dt);

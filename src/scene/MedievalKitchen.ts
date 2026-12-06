@@ -8,6 +8,13 @@ import {
 } from './textures';
 import type { HeatLevel } from '../game/cookingEngine';
 import { CauldronMonster } from './CauldronMonster';
+import {
+  TAVERN_BARREL_POSITIONS,
+  TAVERN_DRAKE_POS,
+  TAVERN_POLES,
+  TAVERN_WAITER_SPAWN_POS,
+  TAVERN_WAITER_STOP_POS,
+} from './tavernLayout';
 
 export interface KitchenHandles {
   group: THREE.Group;
@@ -440,20 +447,21 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
   peachMoon.position.set(16, 11.2, -21);
   group.add(peachMoon);
 
-  // 2. HERO FLOATING ROCK ISLAND (Broad flat summit for the open-air medieval tavern!)
-  const heroIslandGeo = track(createFacetedRockIslandGeo(6.4, 4.4, 20, 421));
+  // 2. HERO FLOATING ROCK ISLAND (Broad flat summit for the wide unobstructed open-air tavern!)
+  const heroIslandGeo = track(createFacetedRockIslandGeo(7.4, 4.6, 24, 421));
   const heroIsland = new THREE.Mesh(heroIslandGeo, rockIslandMat);
+  heroIsland.position.set(0, 0, -1.1);
   heroIsland.receiveShadow = true;
   heroIsland.name = 'FloatingRockIsland';
   group.add(heroIsland);
 
   // 3. MEDIEVAL TAVERN FLOORING (Directly inspired by tavern.jpg in Astroneer colors!)
-  // Wide checkered coral-terracotta & warm-cream stone dining terrace
+  // Wide checkered coral-terracotta & warm-cream stone dining terrace giving every patron generous space
   const diningTerrace = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(4.55, 4.65, 0.024, 12)),
+    track(new THREE.CylinderGeometry(5.45, 5.55, 0.024, 16)),
     terraceTileMat,
   );
-  diningTerrace.position.set(0, 0.012, -1.15);
+  diningTerrace.position.set(0, 0.012, -1.65);
   diningTerrace.receiveShadow = true;
   group.add(diningTerrace);
 
@@ -554,70 +562,77 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
   }
 
   // 5. OPEN-AIR MEDIEVAL TIMBER PERGOLA, HANGING COPPER COOKWARE & IRON CANDLE CHANDELIER
-  // (No walls or ceiling — frames the open-air sky tavern cleanly!)
+  // Wide-span open-air timber arch whose columns stand far outside both dining tables
+  // so zero poles ever obstruct any seated patron or camera sightline!
   const pergolaGroup = new THREE.Group();
-  const pillarGeo = track(new THREE.BoxGeometry(0.17, 2.95, 0.17));
-  const pillarBaseGeo = track(new THREE.BoxGeometry(0.28, 0.22, 0.28));
-  const braceGeo = track(new THREE.BoxGeometry(0.12, 0.56, 0.12));
+  const pergolaPillars = TAVERN_POLES.filter((p) => p.kind === 'pergola_pillar');
+  const pergolaZ = pergolaPillars[0]?.z ?? -1.95;
+  const pergolaSpanHalf = Math.abs(pergolaPillars[0]?.x ?? 4.75);
+  const beamHeight = 3.22;
 
-  for (const side of [-1, 1] as const) {
-    const px = side * 1.88;
-    const pz = -1.78;
+  const pillarGeo = track(new THREE.BoxGeometry(0.18, beamHeight, 0.18));
+  const pillarBaseGeo = track(new THREE.BoxGeometry(0.3, 0.24, 0.3));
+  const braceGeo = track(new THREE.BoxGeometry(0.12, 0.62, 0.12));
+
+  for (const pillarSpec of pergolaPillars) {
+    const side = pillarSpec.x < 0 ? -1 : 1;
+    const px = pillarSpec.x;
+    const pz = pillarSpec.z;
     const base = new THREE.Mesh(pillarBaseGeo, curbStoneMat);
-    base.position.set(px, 0.11, pz);
+    base.position.set(px, 0.12, pz);
     pergolaGroup.add(base);
 
     const pillar = new THREE.Mesh(pillarGeo, darkOakMat);
-    pillar.position.set(px, 1.54, pz);
+    pillar.position.set(px, beamHeight * 0.5 + 0.04, pz);
     pillar.castShadow = true;
     pergolaGroup.add(pillar);
 
     // Forged iron pillar strap
-    const strap = new THREE.Mesh(track(new THREE.BoxGeometry(0.2, 0.06, 0.2)), ironMat);
-    strap.position.set(px, 2.25, pz);
+    const strap = new THREE.Mesh(track(new THREE.BoxGeometry(0.22, 0.06, 0.22)), ironMat);
+    strap.position.set(px, 2.38, pz);
     pergolaGroup.add(strap);
 
-    // Angled medieval timber knee brace
+    // Angled medieval timber knee brace high overhead
     const brace = new THREE.Mesh(braceGeo, darkOakMat);
-    brace.position.set(px - side * 0.22, 2.62, pz);
+    brace.position.set(px - side * 0.24, beamHeight - 0.34, pz);
     brace.rotation.z = side * 0.72;
     pergolaGroup.add(brace);
   }
 
-  // Heavy Overhead Crossbeam
+  // Heavy Overhead Crossbeam spanning cleanly above the entire dining hall
   const mainBeam = new THREE.Mesh(
-    track(new THREE.BoxGeometry(4.35, 0.18, 0.22)),
+    track(new THREE.BoxGeometry(pergolaSpanHalf * 2 + 0.65, 0.18, 0.22)),
     darkOakMat,
   );
-  mainBeam.position.set(0, 2.94, -1.78);
+  mainBeam.position.set(0, beamHeight, pergolaZ);
   pergolaGroup.add(mainBeam);
 
   // Two Cantilever Rafters projecting forward to hold the Iron Candle Chandelier
-  const rafterGeo = track(new THREE.BoxGeometry(0.14, 0.14, 1.45));
+  const rafterGeo = track(new THREE.BoxGeometry(0.14, 0.14, 1.55));
   for (const side of [-1, 1] as const) {
     const rafter = new THREE.Mesh(rafterGeo, darkOakMat);
-    rafter.position.set(side * 0.95, 3.04, -1.32);
+    rafter.position.set(side * 0.95, beamHeight + 0.1, pergolaZ + 0.52);
     pergolaGroup.add(rafter);
   }
 
-  // Hanging Hammered Copper Skillets, Copper Pots & Braided Garlic along the overhead beam (like tavern.jpg!)
-  const chainGeo = track(new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5));
+  // Hanging Hammered Copper Skillets, Copper Pots & Braided Garlic clustered cleanly above the hearth
+  const chainGeo = track(new THREE.CylinderGeometry(0.008, 0.008, 0.32, 5));
   const potPositions: Array<{ x: number; type: 'pan' | 'pot' | 'garlic' | 'herbs' }> = [
-    { x: -1.42, type: 'pan' },
-    { x: -1.04, type: 'garlic' },
-    { x: -0.62, type: 'pot' },
-    { x: 0.62, type: 'pot' },
-    { x: 1.04, type: 'herbs' },
-    { x: 1.42, type: 'pan' },
+    { x: -1.32, type: 'pan' },
+    { x: -0.94, type: 'garlic' },
+    { x: -0.56, type: 'pot' },
+    { x: 0.56, type: 'pot' },
+    { x: 0.94, type: 'herbs' },
+    { x: 1.32, type: 'pan' },
   ];
   const hangingItems: THREE.Group[] = [];
   for (let i = 0; i < potPositions.length; i++) {
     const item = potPositions[i];
     const hang = new THREE.Group();
-    hang.position.set(item.x, 2.86, -1.78);
+    hang.position.set(item.x, beamHeight - 0.08, pergolaZ);
 
     const chain = new THREE.Mesh(chainGeo, ironMat);
-    chain.position.y = -0.17;
+    chain.position.y = -0.16;
     hang.add(chain);
 
     if (item.type === 'pan') {
@@ -626,21 +641,21 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
         copperMat,
       );
       panDish.rotation.x = Math.PI / 2;
-      panDish.position.y = -0.44;
+      panDish.position.y = -0.42;
       hang.add(panDish);
 
       const handle = new THREE.Mesh(
         track(new THREE.CylinderGeometry(0.012, 0.014, 0.18, 6)),
         ironMat,
       );
-      handle.position.y = -0.26;
+      handle.position.y = -0.25;
       hang.add(handle);
     } else if (item.type === 'pot') {
       const potBody = new THREE.Mesh(
         track(new THREE.CylinderGeometry(0.11, 0.125, 0.16, 9)),
         copperMat,
       );
-      potBody.position.y = -0.42;
+      potBody.position.y = -0.4;
       hang.add(potBody);
 
       const potRim = new THREE.Mesh(
@@ -648,14 +663,14 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
         brassGoldMat,
       );
       potRim.rotation.x = Math.PI / 2;
-      potRim.position.y = -0.34;
+      potRim.position.y = -0.32;
       hang.add(potRim);
     } else if (item.type === 'garlic') {
       // Braided garlic cloves hanging from twine (direct nod to tavern.jpg!)
       const bulbGeo = track(new THREE.IcosahedronGeometry(0.044, 0));
       for (let b = 0; b < 5; b++) {
         const bulb = new THREE.Mesh(bulbGeo, garlicMat);
-        bulb.position.set((b % 2 === 0 ? -1 : 1) * 0.025, -0.28 - b * 0.068, 0.01);
+        bulb.position.set((b % 2 === 0 ? -1 : 1) * 0.025, -0.27 - b * 0.065, 0.01);
         hang.add(bulb);
       }
     } else {
@@ -664,7 +679,7 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
       for (let h = 0; h < 3; h++) {
         const sprig = new THREE.Mesh(sprigGeo, h === 1 ? violetCrystalMat : mintCrystalMat);
         sprig.rotation.x = Math.PI;
-        sprig.position.set((h - 1) * 0.036, -0.38, (h % 2) * 0.02);
+        sprig.position.set((h - 1) * 0.036, -0.36, (h % 2) * 0.02);
         hang.add(sprig);
       }
     }
@@ -673,7 +688,7 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
     hangingItems.push(hang);
   }
 
-  // Heraldic Cobalt & Rose-Gold Medieval Tavern Pennants fluttering from the outer beams
+  // Heraldic Cobalt & Rose-Gold Medieval Tavern Pennants fluttering from the wide outer beam ends
   const pennants: THREE.Mesh[] = [];
   const pennantGeo = track(new THREE.ConeGeometry(0.14, 0.54, 4));
   for (const [side, mat] of [
@@ -683,7 +698,7 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
     const pennant = new THREE.Mesh(pennantGeo, mat);
     pennant.rotation.x = Math.PI;
     pennant.scale.set(1.2, 1, 0.16);
-    pennant.position.set(side * 2.04, 2.58, -1.78);
+    pennant.position.set(side * (pergolaSpanHalf + 0.18), beamHeight - 0.36, pergolaZ);
     pergolaGroup.add(pennant);
     pennants.push(pennant);
   }
@@ -810,22 +825,18 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
     group.add(barrel);
   };
 
-  buildOakBarrel(new THREE.Vector3(-1.92, 0.02, -0.58), false);
-  buildOakBarrel(new THREE.Vector3(1.88, 0.02, -0.42), true);
+  for (const b of TAVERN_BARREL_POSITIONS) {
+    buildOakBarrel(new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z), b.draped);
+  }
 
-  // Wooden Medieval Lantern Posts framing the floating rock cliff perimeter
-  const lanternPosts: Array<[number, number]> = [
-    [-4.15, -1.65],
-    [-1.45, -4.35],
-    [1.65, -4.35],
-    [4.45, -0.75],
-  ];
+  // Wooden Medieval Lantern Posts framing the far outer cliff perimeter (zero NPC sightline overlap!)
+  const lanternPosts = TAVERN_POLES.filter((p) => p.kind === 'lantern_post');
   const postWoodGeo = track(new THREE.CylinderGeometry(0.045, 0.058, 1.38, 6));
   const lanternGlassGeo = track(new THREE.OctahedronGeometry(0.11, 0));
   const lanternOrbs: THREE.Mesh[] = [];
-  for (const [lx, lz] of lanternPosts) {
+  for (const lp of lanternPosts) {
     const post = new THREE.Group();
-    post.position.set(lx, 0, lz);
+    post.position.set(lp.x, 0, lp.z);
     const pole = new THREE.Mesh(postWoodGeo, darkOakMat);
     pole.position.y = 0.69;
     post.add(pole);
@@ -843,11 +854,11 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
 
   // Arcane Astroneer-colored Crystal Clusters along outer cliff edge
   const crystalClusterPositions: Array<[number, number, number, number]> = [
-    [-4.55, 0, -2.9, 1.05],
-    [-4.15, 0, 2.35, 0.95],
-    [4.75, 0, -2.75, 1.0],
-    [0.2, 0, -4.75, 1.1],
-    [-2.0, 0, 4.1, 0.9],
+    [-5.65, 0, -3.55, 1.05],
+    [-5.2, 0, 2.25, 0.95],
+    [5.7, 0, -3.45, 1.0],
+    [0.2, 0, -5.75, 1.1],
+    [-2.2, 0, 4.45, 0.9],
   ];
   const shardGeo = track(new THREE.OctahedronGeometry(0.26, 0));
   for (const [cx, cy, cz, scale] of crystalClusterPositions) {
@@ -873,7 +884,7 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
   // 7. FRIENDLY LOUNGING GREEN FANTASY TAVERN DRAKE (Direct homage to the iconic dragon-lizard in tavern.jpg!)
   const drakeGroup = new THREE.Group();
   drakeGroup.name = 'TavernMascotDrake';
-  drakeGroup.position.set(0.05, 0.024, -3.05);
+  drakeGroup.position.set(TAVERN_DRAKE_POS.x, TAVERN_DRAKE_POS.y, TAVERN_DRAKE_POS.z);
   drakeGroup.rotation.y = 0.38;
 
   const drakeGreenMat = track(
@@ -1179,8 +1190,16 @@ export function buildMedievalKitchen(maxAnisotropy = 4): KitchenHandles {
 
   const cauldronWorldPos = new THREE.Vector3(0, 1.21, -1.16);
   const servingPassPos = new THREE.Vector3(1.06, 0.948, -1.39);
-  const waiterStopPos = new THREE.Vector3(1.62, 0, -1.18);
-  const waiterSpawnPos = new THREE.Vector3(2.95, 0, -1.45);
+  const waiterStopPos = new THREE.Vector3(
+    TAVERN_WAITER_STOP_POS.x,
+    TAVERN_WAITER_STOP_POS.y,
+    TAVERN_WAITER_STOP_POS.z,
+  );
+  const waiterSpawnPos = new THREE.Vector3(
+    TAVERN_WAITER_SPAWN_POS.x,
+    TAVERN_WAITER_SPAWN_POS.y,
+    TAVERN_WAITER_SPAWN_POS.z,
+  );
 
   return {
     group,

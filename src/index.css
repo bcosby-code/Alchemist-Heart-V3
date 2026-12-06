@@ -101,7 +101,7 @@ button {
 .hearth-hud {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 10020;
   pointer-events: none;
   display: flex;
   flex-direction: column;
@@ -115,20 +115,19 @@ button {
   display: none;
 }
 
-/* Single Unified Top HUD Strip — keeps patrons, tables, and served plates 100% unobstructed */
+/* Single Unified Top HUD Strip — slightly larger with breathable typography, keeps patrons & tables unobstructed */
 .hud-unified-bar {
   pointer-events: auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  flex-direction: column;
+  gap: 8px;
   width: 100%;
-  background: rgba(20, 16, 44, 0.93);
+  background: rgba(18, 14, 42, 0.94);
   border: 1.5px solid #4d6ef0;
-  border-radius: 12px;
-  padding: 7px 14px;
+  border-radius: 14px;
+  padding: 10px 18px 11px;
   box-sizing: border-box;
-  box-shadow: 0 6px 22px rgba(10, 8, 28, 0.56);
+  box-shadow: 0 8px 26px rgba(10, 8, 28, 0.58);
   transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
@@ -141,38 +140,47 @@ button {
   border-color: #34d399;
 }
 
+.hud-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
 .hud-stats-cluster {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 13px;
   flex-shrink: 0;
 }
 
 .stat-block {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 1px;
 }
 
 .stat-kicker {
-  font-size: 0.62rem;
+  font-size: 0.68rem;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: #8eeeff;
-  line-height: 1.1;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .hud-rank-inline {
   font-weight: 700;
   letter-spacing: 0.03em;
-  margin-left: 3px;
+  margin-left: 4px;
   text-transform: none;
 }
 
 .stat-value {
   font-family: 'Cinzel', Georgia, serif;
-  font-size: 1.18rem;
+  font-size: 1.24rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   line-height: 1.12;
@@ -182,32 +190,104 @@ button {
 
 .stat-divider {
   width: 1px;
-  height: 24px;
+  height: 26px;
   background: rgba(56, 232, 255, 0.28);
 }
 
-.hud-mission-cluster {
+/* Quiet inline alert slot in top utility row so transient messages NEVER overwrite Ingredients */
+.hud-alert-inline {
   flex: 1 1 auto;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  padding: 0 10px;
-  border-left: 1px solid rgba(56, 232, 255, 0.24);
-  border-right: 1px solid rgba(56, 232, 255, 0.24);
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #fef08a;
   text-align: center;
-}
-
-.hud-mission-primary {
-  font-size: 0.88rem;
-  line-height: 1.2;
-  color: #f8f4ec;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
+  padding: 0 8px;
+  transition: color 0.16s ease, opacity 0.16s ease;
+}
+
+.hud-alert-inline.is-empty {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-alert-inline.is-cure {
+  color: #6ee7b7;
+}
+
+.hud-alert-inline.is-penalty {
+  color: #fecaca;
+}
+
+/* Row 2: Structured 4-Column Order Band — Patron Name, Ailment, Meal Wanted & Prioritized Ingredients */
+.hud-order-band {
+  display: grid;
+  grid-template-columns: minmax(145px, 0.92fr) minmax(130px, 0.82fr) minmax(195px, 1.16fr) minmax(340px, 2.05fr);
+  gap: 16px;
+  align-items: start;
+  width: 100%;
+  padding-top: 8px;
+  border-top: 1px solid rgba(56, 232, 255, 0.24);
+  box-sizing: border-box;
+}
+
+.hud-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hud-field:not(:first-child) {
+  border-left: 1px solid rgba(56, 232, 255, 0.18);
+  padding-left: 14px;
+}
+
+.hud-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-field-label {
+  font-size: 0.69rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.hud-field-label-priority {
+  color: #38e8ff;
+  letter-spacing: 0.12em;
+}
+
+.hud-ing-progress {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud-ing-progress.is-complete {
+  color: #34d399;
+}
+
+.hud-field-value {
+  font-size: 1.03rem;
+  line-height: 1.28;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hud-patron-name {
@@ -219,41 +299,48 @@ button {
   font-weight: 700;
 }
 
-.hud-mission-arrow {
-  color: #8eeeff;
-  font-weight: 700;
-}
-
 .hud-cure-name {
   color: #fde68a;
   font-weight: 700;
 }
 
-.hud-mission-secondary {
-  font-size: 0.78rem;
+/* Prioritized Ingredients readout: largest, highest-contrast, easiest to scan in the HUD */
+.hud-ingredients-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 0;
+  font-size: 1.18rem;
+  font-weight: 800;
+  line-height: 1.28;
+  letter-spacing: 0.01em;
+  color: #ffffff;
+}
+
+.hud-ing-item {
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.hud-ing-item.is-done {
+  color: #34d399;
+}
+
+.hud-spells-subline {
+  font-size: 0.84rem;
   font-weight: 600;
-  line-height: 1.2;
+  line-height: 1.25;
   color: #cfe6ff;
+  margin-top: 2px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
-  transition: color 0.16s ease;
 }
 
-.hud-mission-secondary.is-alert {
-  color: #fef08a;
+.hud-spells-tag {
+  color: #94a3b8;
   font-weight: 700;
-}
-
-.hud-mission-secondary.is-cure {
-  color: #6ee7b7;
-  font-weight: 700;
-}
-
-.hud-mission-secondary.is-penalty {
-  color: #fecaca;
-  font-weight: 700;
+  margin-right: 4px;
 }
 
 .check-item {
@@ -279,13 +366,15 @@ button {
 }
 
 .check-sep {
-  color: rgba(148, 163, 184, 0.72);
+  color: rgba(125, 211, 252, 0.72);
+  font-weight: 700;
+  margin: 0 7px;
 }
 
 .hud-actions-cluster {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
@@ -297,11 +386,15 @@ button {
   color: #f8f4ec;
   border: 1.5px solid #4e69d9;
   border-radius: 9px;
-  padding: 7px 11px;
-  font-size: 0.8rem;
+  padding: 7px 12px;
+  font-size: 0.84rem;
   font-weight: 600;
   white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.hud-btn > * {
+  pointer-events: none;
 }
 
 .hud-btn:hover {
@@ -341,7 +434,7 @@ button {
 }
 
 .hud-btn-icon {
-  padding: 7px 8px;
+  padding: 7px 9px;
 }
 
 .hud-icon {
@@ -531,7 +624,7 @@ button {
 .grimoire-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 250;
+  z-index: 10060;
   background: rgba(12, 10, 28, 0.82);
   display: flex;
   align-items: center;
@@ -1248,18 +1341,33 @@ button {
 
 @media (max-width: 960px) {
   .hud-unified-bar {
-    flex-wrap: wrap;
-    row-gap: 6px;
-    padding: 6px 10px;
+    gap: 7px;
+    padding: 9px 12px;
   }
 
-  .hud-mission-cluster {
+  .hud-top-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .hud-alert-inline {
     order: 3;
     flex-basis: 100%;
-    border-left: none;
-    border-right: none;
-    border-top: 1px solid rgba(56, 232, 255, 0.22);
-    padding: 4px 0 0;
+    text-align: left;
+    padding: 0;
+  }
+
+  .hud-order-band {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+  }
+
+  .hud-field-ingredients {
+    grid-column: 1 / -1;
+    border-left: none !important;
+    border-top: 1px solid rgba(56, 232, 255, 0.18);
+    padding-left: 0 !important;
+    padding-top: 7px;
   }
 }
 
@@ -1451,27 +1559,13 @@ button {
 .hud-unified-bar.is-heretic-hostile {
   background: rgba(48, 14, 24, 0.96);
   border-color: #f87171;
-  box-shadow: 0 6px 24px rgba(220, 38, 38, 0.35);
-  gap: 9px;
-  padding: 6px 10px;
+  box-shadow: 0 8px 26px rgba(220, 38, 38, 0.35);
 }
 
 .hud-unified-bar.is-heretic-secret {
   background: rgba(44, 28, 16, 0.96);
   border-color: #f59e0b;
-  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.3);
-  gap: 9px;
-  padding: 6px 10px;
-}
-
-.hud-unified-bar.is-heretic-hostile .hud-mission-primary,
-.hud-unified-bar.is-heretic-secret .hud-mission-primary {
-  font-size: 0.81rem;
-}
-
-.hud-unified-bar.is-heretic-hostile .hud-mission-cluster,
-.hud-unified-bar.is-heretic-secret .hud-mission-cluster {
-  padding: 0 7px;
+  box-shadow: 0 8px 26px rgba(245, 158, 11, 0.3);
 }
 
 .hud-heretic-actions {

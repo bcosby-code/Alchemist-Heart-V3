@@ -5,6 +5,13 @@ import {
   type HereticEncounterState,
   type PatronProfile,
 } from '../game/cookingEngine';
+import {
+  TAVERN_HERETIC_STAND_POS,
+  TAVERN_HERETIC_START_POS,
+  TAVERN_LEFT_TABLE_POS,
+  TAVERN_RIGHT_TABLE_POS,
+  TAVERN_SEATS,
+} from './tavernLayout';
 
 export interface ActivePatientAilment {
   shortLabel: string;
@@ -27,6 +34,7 @@ interface DiningSeat {
   platePos: THREE.Vector3;
   standPos: THREE.Vector3;
   arrivalStartPos: THREE.Vector3;
+  badgeY: number;
   phase: number;
 }
 
@@ -109,8 +117,16 @@ export class CustomerNPCManager {
   private activeHereticId = '';
   private activeHereticName = '';
   private hereticArrivalTimer = 0;
-  private readonly hereticStandPos = new THREE.Vector3(0.0, 0.024, -3.38);
-  private readonly hereticStartPos = new THREE.Vector3(0.0, 0.024, -5.35);
+  private readonly hereticStandPos = new THREE.Vector3(
+    TAVERN_HERETIC_STAND_POS.x,
+    TAVERN_HERETIC_STAND_POS.y,
+    TAVERN_HERETIC_STAND_POS.z,
+  );
+  private readonly hereticStartPos = new THREE.Vector3(
+    TAVERN_HERETIC_START_POS.x,
+    TAVERN_HERETIC_START_POS.y,
+    TAVERN_HERETIC_START_POS.z,
+  );
 
   constructor() {
     this.group.name = 'MedievalTavernPatrons';
@@ -197,7 +213,11 @@ export class CustomerNPCManager {
     );
 
     // 1. Right Medieval Round Oak Feast Table
-    const rightTablePos = new THREE.Vector3(2.62, 0.024, -1.92);
+    const rightTablePos = new THREE.Vector3(
+      TAVERN_RIGHT_TABLE_POS.x,
+      TAVERN_RIGHT_TABLE_POS.y,
+      TAVERN_RIGHT_TABLE_POS.z,
+    );
     this.buildRoundFeastTable(rightTablePos, {
       oakWoodMat,
       darkOakMat,
@@ -209,7 +229,11 @@ export class CustomerNPCManager {
     });
 
     // 2. Left Square Cloth-Draped Tavern Table
-    const leftTablePos = new THREE.Vector3(-2.55, 0.024, -2.18);
+    const leftTablePos = new THREE.Vector3(
+      TAVERN_LEFT_TABLE_POS.x,
+      TAVERN_LEFT_TABLE_POS.y,
+      TAVERN_LEFT_TABLE_POS.z,
+    );
     this.buildSquareClothTable(leftTablePos, {
       oakWoodMat,
       darkOakMat,
@@ -220,57 +244,22 @@ export class CustomerNPCManager {
       flameMat,
     });
 
-    // 3. Six Active Wooden-Stool Dining Seats (3 at Right Table, 3 at Left Table)
-    this.seats.push(
-      {
-        seatPos: new THREE.Vector3(2.55, 0.024, -2.72),
-        tableCenter: rightTablePos.clone(),
-        platePos: new THREE.Vector3(2.58, 0.808, -2.28),
-        standPos: new THREE.Vector3(1.86, 0, -2.42),
-        arrivalStartPos: new THREE.Vector3(2.9, 0.024, -4.65),
-        phase: 0.0,
-      },
-      {
-        seatPos: new THREE.Vector3(3.38, 0.024, -1.78),
-        tableCenter: rightTablePos.clone(),
-        platePos: new THREE.Vector3(2.96, 0.808, -1.86),
-        standPos: new THREE.Vector3(2.42, 0, -1.06),
-        arrivalStartPos: new THREE.Vector3(3.95, 0.024, -4.2),
-        phase: 1.4,
-      },
-      {
-        seatPos: new THREE.Vector3(2.14, 0.024, -1.28),
-        tableCenter: rightTablePos.clone(),
-        platePos: new THREE.Vector3(2.38, 0.808, -1.56),
-        standPos: new THREE.Vector3(1.66, 0, -1.16),
-        arrivalStartPos: new THREE.Vector3(1.65, 0.024, -4.55),
-        phase: 2.3,
-      },
-      {
-        seatPos: new THREE.Vector3(-3.26, 0.024, -2.02),
-        tableCenter: leftTablePos.clone(),
-        platePos: new THREE.Vector3(-2.86, 0.808, -2.1),
-        standPos: new THREE.Vector3(-2.18, 0, -1.32),
-        arrivalStartPos: new THREE.Vector3(-3.85, 0.024, -4.3),
-        phase: 3.1,
-      },
-      {
-        seatPos: new THREE.Vector3(-2.42, 0.024, -2.92),
-        tableCenter: leftTablePos.clone(),
-        platePos: new THREE.Vector3(-2.48, 0.808, -2.48),
-        standPos: new THREE.Vector3(-1.78, 0, -2.56),
-        arrivalStartPos: new THREE.Vector3(-2.65, 0.024, -4.65),
-        phase: 4.5,
-      },
-      {
-        seatPos: new THREE.Vector3(-1.92, 0.024, -1.78),
-        tableCenter: leftTablePos.clone(),
-        platePos: new THREE.Vector3(-2.22, 0.808, -1.96),
-        standPos: new THREE.Vector3(-1.42, 0, -1.46),
-        arrivalStartPos: new THREE.Vector3(-1.55, 0.024, -4.5),
-        phase: 5.4,
-      },
-    );
+    // 3. Six Spacious, Unobstructed Wooden-Stool Dining Seats (3 at Right Table, 3 at Left Table)
+    for (const spec of TAVERN_SEATS) {
+      this.seats.push({
+        seatPos: new THREE.Vector3(spec.seatPos.x, spec.seatPos.y, spec.seatPos.z),
+        tableCenter: new THREE.Vector3(spec.tableCenter.x, spec.tableCenter.y, spec.tableCenter.z),
+        platePos: new THREE.Vector3(spec.platePos.x, spec.platePos.y, spec.platePos.z),
+        standPos: new THREE.Vector3(spec.standPos.x, spec.standPos.y, spec.standPos.z),
+        arrivalStartPos: new THREE.Vector3(
+          spec.arrivalStartPos.x,
+          spec.arrivalStartPos.y,
+          spec.arrivalStartPos.z,
+        ),
+        badgeY: spec.badgeY,
+        phase: spec.phase,
+      });
+    }
 
     for (const seat of this.seats) {
       this.buildWoodenStool(seat.seatPos, oakWoodMat, darkOakMat);
@@ -1180,6 +1169,7 @@ export class CustomerNPCManager {
       const seat = this.seats[i];
       actor.seatIndex = i;
       actor.root.visible = true;
+      actor.badgeMesh.position.y = seat.badgeY;
 
       if (wasUnseated && this.initializedSeating) {
         // Trigger smooth walk-in arrival animation from the rear entry!

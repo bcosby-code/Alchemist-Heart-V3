@@ -173,6 +173,7 @@ export class CookingGameScene extends xb.Script {
   private spatialStatsText!: xb.UIText;
   private spatialPatientText!: xb.UIText;
   private spatialFormulaText!: xb.UIText;
+  private spatialStatusText!: xb.UIText;
   private spatialVoiceBtn!: xb.UIButton;
   private spatialBrewBtn!: xb.UIButton;
   private spatialWaiterBtn!: xb.UIButton;
@@ -180,6 +181,12 @@ export class CookingGameScene extends xb.Script {
   private spatialChronicleBtn!: xb.UIButton;
   private guideCard!: xb.UICard;
   private guideRareText!: xb.UIText;
+  private chronicleCard!: xb.UICard;
+  private chronicleBodyText!: xb.UIText;
+  private chronicleHereticPanel!: xb.UIPanel;
+  private chroniclePayBtn!: xb.UIButton;
+  private chronicleDefyBtn!: xb.UIButton;
+  private lastModalToggleAt = 0;
 
   private transientChangeMessage: string | null = null;
   private transientChangeUntil = 0;
@@ -261,10 +268,10 @@ export class CookingGameScene extends xb.Script {
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 0.5;
     keyLight.shadow.camera.far = 14;
-    keyLight.shadow.camera.left = -4.5;
-    keyLight.shadow.camera.right = 4.5;
-    keyLight.shadow.camera.top = 4.5;
-    keyLight.shadow.camera.bottom = -4.5;
+    keyLight.shadow.camera.left = -5.8;
+    keyLight.shadow.camera.right = 5.8;
+    keyLight.shadow.camera.top = 5.8;
+    keyLight.shadow.camera.bottom = -5.8;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     this.add(keyLight);
@@ -413,26 +420,39 @@ export class CookingGameScene extends xb.Script {
     });
 
     this.spatialPatientText = new xb.UIText({
-      text: 'Lady Isolde (Float-Hiccups)  →  Moonmilk Griffin Fondue',
+      text: 'Patron: Lady Isolde   |   Ailment: Float-Hiccups   |   Meal: Moonmilk Griffin Fondue',
       pointerEvents: 'none',
       style: {
-        fontSize: 23,
+        fontSize: 21,
         fontWeight: 'bold',
-        lineHeight: 1.18,
-        color: '#fff9ee',
+        lineHeight: 1.24,
+        color: '#fde68a',
         textAlign: 'center',
         width: '100%',
       },
     });
 
     this.spatialFormulaText = new xb.UIText({
-      text: '○ Griffin Wing + ○ Moonmilk · ○ Swirl ×1',
+      text: 'INGREDIENTS:  ○ Griffin Wing  +  ○ Moonmilk',
       pointerEvents: 'none',
       style: {
-        fontSize: 20,
+        fontSize: 27,
+        fontWeight: 'bold',
+        lineHeight: 1.26,
+        color: '#ffffff',
+        textAlign: 'center',
+        width: '100%',
+      },
+    });
+
+    this.spatialStatusText = new xb.UIText({
+      text: 'Spells: ○ Swirl ×1',
+      pointerEvents: 'none',
+      style: {
+        fontSize: 18,
         fontWeight: 'bold',
         lineHeight: 1.22,
-        color: '#38e8ff',
+        color: '#7dd3fc',
         textAlign: 'center',
         width: '100%',
       },
@@ -518,27 +538,28 @@ export class CookingGameScene extends xb.Script {
     });
 
     this.spatialHudCard = new xb.UICard({
-      size: { width: 1.36, height: 'auto' },
-      pixelSize: 0.00126,
+      size: { width: 1.54, height: 'auto' },
+      pixelSize: 0.00132,
       manipulation: true,
       edge: true,
       style: {
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 7,
-        paddingTop: 12,
-        paddingBottom: 12,
-        paddingLeft: 18,
-        paddingRight: 18,
-        backgroundColor: 'rgba(20, 16, 44, 0.94)',
+        gap: 9,
+        paddingTop: 15,
+        paddingBottom: 15,
+        paddingLeft: 22,
+        paddingRight: 22,
+        backgroundColor: 'rgba(18, 14, 42, 0.95)',
         borderColor: '#38e8ff',
         borderWidth: 2,
-        borderRadius: 16,
+        borderRadius: 18,
       },
       children: [
         this.spatialStatsText,
         this.spatialPatientText,
         this.spatialFormulaText,
+        this.spatialStatusText,
         new xb.UIPanel({
           style: { width: '100%', flexDirection: 'row', gap: 8 },
           children: [
@@ -574,25 +595,25 @@ export class CookingGameScene extends xb.Script {
       style: { flexGrow: 1, flexBasis: 0, minHeight: 240, gap: 14 },
       children: [
         new xb.UIText({
-          text: 'ALCHEMIST HEALING STORYLINE\n• A Starfall Miasma has afflicted tavern patrons with random magical ailments.\n• Brew each patient\'s prescribed dish (or any unlocked Mythic Rare Panacea to cure ANY ailment!) and call "Hands!" for Palmo to deliver the cure.\n\nVR DRAG, PINCH & COOKTOP CONTROLS (CONTROLLERS OPTIONAL)\n• DRAG & DROP INGREDIENT: Feed the Purple Cauldron Monster (or quick tap to toggle)\n• PINCH IGNIS / SWIRL / GLAZE RUNES: Boost potency & Gold Crowns\n• PINCH CAULDRON MONSTER: Brew Remedy  |  PINCH CLEAR RUNE: Reset\n• SAY "HANDS" or PINCH BELL: Summon Palmo the Floating Hand Server',
+          text: 'ALCHEMIST HEALING & MULTI-TIER SPELLS (18 RECIPES)\n• Match each patient\'s prescribed ingredients AND spell tiers—wrong meals cost Gold Crowns, Reputation, and Skill!\n• IGNIS HEARTH: Warm (0) → Simmer ×1 (+15%) → Dragonfire ×2 (+35%)\n• ARCANE SWIRL: ×1 (+18%) → ×2 (+36%) → ×3 (+54%)\n• RUNE GLAZE: Shimmer ×1 (+30%) → Astral ×2 (+50%) → Sovereign ×3 (+70%)\n• THE ASHEN ORTHODOXY: Rival anti-alchemy envoys visit every 4–7 patients with Reputation-scaled demands!\n\nVR DRAG, PINCH & COOKTOP CONTROLS\n• DRAG & DROP INGREDIENT: Feed Purple Cauldron Monster (or tap)\n• PINCH RUNES: Stack Ignis, Swirl & Glaze tiers\n• PINCH CAULDRON: Brew Remedy  |  PINCH CLEAR: Reset\n• SAY "HANDS" or PINCH BELL: Summon Palmo the Hand Server',
           style: {
-            fontSize: 19,
+            fontSize: 18,
             fontWeight: 'bold',
-            lineHeight: 1.42,
+            lineHeight: 1.4,
             color: '#ffffff',
             whiteSpace: 'pre-line',
           },
         }),
         new xb.UIText({
-          text: 'UNLOCKING RARE INGREDIENTS',
-          style: { fontSize: 21, fontWeight: 'bold', color: '#38e8ff' },
+          text: 'UNLOCKING RARE UNIVERSAL PANACEA INGREDIENTS',
+          style: { fontSize: 20, fontWeight: 'bold', color: '#38e8ff' },
         }),
         this.guideRareText,
       ],
     });
 
     this.guideCard = new xb.UICard({
-      size: { width: 0.78, height: 0.72 },
+      size: { width: 0.82, height: 0.74 },
       manipulation: true,
       edge: true,
       style: {
@@ -611,7 +632,7 @@ export class CookingGameScene extends xb.Script {
         }),
         guideScroll,
         new xb.UIButton({
-          label: 'Close Guide',
+          label: 'Close Grimoire',
           icon: 'close',
           style: { width: '100%' },
           onClick: () => this.toggleGuide(false),
@@ -619,10 +640,88 @@ export class CookingGameScene extends xb.Script {
       ],
     });
     this.guideCard.name = 'Grimoire Instructions Card';
-    this.guideCard.position.set(0, 1.68, -0.96);
+    this.guideCard.position.set(0, 1.66, -0.96);
     this.guideCard.rotation.y = 0;
     this.guideCard.visible = false;
     this.add(this.guideCard);
+
+    // 3. Expandable World-Space Story Chronicle Card (VR-only on demand — mirrors desktop Chronicle modal)
+    this.chronicleBodyText = new xb.UIText({
+      text: 'Loading Chronicle...',
+      style: {
+        fontSize: 18,
+        lineHeight: 1.42,
+        color: '#f3e8ff',
+        whiteSpace: 'pre-line',
+      },
+    });
+    const chronicleScroll = new xb.UIScrollView({
+      ariaLabel: 'Story Chronicle & Tavern Standing',
+      style: { flexGrow: 1, flexBasis: 0, minHeight: 230, gap: 12 },
+      children: [this.chronicleBodyText],
+    });
+
+    this.chroniclePayBtn = new xb.UIButton({
+      label: 'Pay Tithe',
+      icon: 'payments',
+      style: {
+        flexGrow: 1,
+        backgroundColor: '#5a3812',
+        borderColor: '#f59e0b',
+        color: '#fef3c7',
+      },
+      onClick: () => this.handlePayHereticTithe(),
+    });
+    this.chronicleDefyBtn = new xb.UIButton({
+      label: 'Defy',
+      icon: 'gavel',
+      style: {
+        flexGrow: 1,
+        backgroundColor: '#5b1824',
+        borderColor: '#f87171',
+        color: '#ffe4e6',
+      },
+      onClick: () => this.handleDefyHeretic(),
+    });
+    this.chronicleHereticPanel = new xb.UIPanel({
+      style: { width: '100%', flexDirection: 'row', gap: 10 },
+      children: [this.chroniclePayBtn, this.chronicleDefyBtn],
+    });
+    this.chronicleHereticPanel.visible = false;
+
+    this.chronicleCard = new xb.UICard({
+      size: { width: 0.84, height: 0.76 },
+      manipulation: true,
+      edge: true,
+      style: {
+        flexDirection: 'column',
+        gap: 12,
+        padding: 20,
+        backgroundColor: 'rgba(22, 18, 48, 0.97)',
+        borderColor: '#34d399',
+        borderWidth: 2,
+        borderRadius: 18,
+      },
+      children: [
+        new xb.UIText({
+          text: 'STORY CHRONICLE & STANDING',
+          style: { fontSize: 24, fontWeight: 'bold', color: '#34d399', textAlign: 'center' },
+        }),
+        chronicleScroll,
+        this.chronicleHereticPanel,
+        new xb.UIButton({
+          label: 'Close Chronicle',
+          icon: 'close',
+          style: { width: '100%' },
+          onClick: () => this.toggleChronicle(false),
+        }),
+      ],
+    });
+    this.chronicleCard.name = 'Story Chronicle Card';
+    this.chronicleCard.position.set(0, 1.66, -0.96);
+    this.chronicleCard.rotation.y = 0;
+    this.chronicleCard.visible = false;
+    this.add(this.chronicleCard);
   }
 
   onSimulatorStarted(): void {
@@ -653,6 +752,7 @@ export class CookingGameScene extends xb.Script {
     document.body.dataset.state = 'tutorial';
     this.spatialHudCard.visible = false;
     this.guideCard.visible = false;
+    this.chronicleCard.visible = false;
     this.particles.mesh.visible = false;
     this.hud.setVisible(false);
     this.gestureTutorial.show();
@@ -1445,9 +1545,22 @@ export class CookingGameScene extends xb.Script {
   }
 
   private toggleGuide(explicitOpen?: boolean): void {
+    const now = performance.now();
+    if (explicitOpen === undefined && now - this.lastModalToggleAt < 140) return;
+    this.lastModalToggleAt = now;
+
     const next = explicitOpen !== undefined ? explicitOpen : !this.hud.isGuideOpen();
-    if (next && this.hud.isChronicleOpen()) {
-      this.hud.setChronicleOpen(false);
+    if (next) {
+      if (this.hud.isChronicleOpen()) {
+        this.hud.setChronicleOpen(false);
+        this.chronicleCard.visible = false;
+      }
+      if (this.hud.isVictoryOpen()) {
+        this.hud.setVictoryOpen(false);
+      }
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
     }
     this.hud.setGuideOpen(next);
     const isPresentingXR = Boolean(xb.core.renderer?.xr?.isPresenting);
@@ -1456,12 +1569,26 @@ export class CookingGameScene extends xb.Script {
   }
 
   private toggleChronicle(explicitOpen?: boolean): void {
+    const now = performance.now();
+    if (explicitOpen === undefined && now - this.lastModalToggleAt < 140) return;
+    this.lastModalToggleAt = now;
+
     const next = explicitOpen !== undefined ? explicitOpen : !this.hud.isChronicleOpen();
-    if (next && this.hud.isGuideOpen()) {
-      this.hud.setGuideOpen(false);
-      this.guideCard.visible = false;
+    if (next) {
+      if (this.hud.isGuideOpen()) {
+        this.hud.setGuideOpen(false);
+        this.guideCard.visible = false;
+      }
+      if (this.hud.isVictoryOpen()) {
+        this.hud.setVictoryOpen(false);
+      }
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
     }
     this.hud.setChronicleOpen(next);
+    const isPresentingXR = Boolean(xb.core.renderer?.xr?.isPresenting);
+    this.chronicleCard.visible = isPresentingXR && next;
     this.syncUI();
   }
 
@@ -1971,21 +2098,35 @@ export class CookingGameScene extends xb.Script {
         !this.hud.isGuideOpen() &&
         !this.hud.isChronicleOpen();
       this.spatialStatsText.text = brief.statsLine;
-      this.spatialPatientText.text = `${brief.patronName} (${brief.ailmentShort})  →  ${brief.cureName}`;
+      this.spatialPatientText.text = `Patron: ${brief.patronName}   |   Ailment: ${brief.ailmentShort}   |   Meal: ${brief.cureName}`;
+      const ingLine = brief.ingredientChecks
+        .map((item) => `${item.done ? '✓' : '○'} ${item.label}`)
+        .join('  +  ');
+      this.spatialFormulaText.text = `INGREDIENTS:  ${ingLine}`;
+      this.spatialFormulaText.style.color =
+        brief.cureReadyInPot || brief.dishPlated ? '#6ee7b7' : '#ffffff';
+
       const hasActiveTransient =
         Boolean(this.transientChangeMessage) && performance.now() < this.transientChangeUntil;
       if (hasActiveTransient && this.transientChangeMessage) {
-        this.spatialFormulaText.text = this.transientChangeMessage;
-        this.spatialFormulaText.style.color = this.transientChangeMessage.startsWith('✗')
+        this.spatialStatusText.text = this.transientChangeMessage;
+        this.spatialStatusText.style.color = this.transientChangeMessage.startsWith('✗')
           ? '#fca5a5'
           : this.transientChangeMessage.startsWith('✓') || this.transientChangeMessage.startsWith('★')
             ? '#6ee7b7'
             : '#fef08a';
       } else {
         this.transientChangeMessage = null;
-        this.spatialFormulaText.text = brief.formulaLine;
-        this.spatialFormulaText.style.color =
-          brief.cureReadyInPot || brief.dishPlated ? '#6ee7b7' : '#38e8ff';
+        const spellSummary = brief.dishPlated
+          ? brief.formulaLine
+          : brief.spellChecks.length > 0
+            ? `Spells: ${brief.spellChecks.map((s) => `${s.done ? '✓' : s.required ? '○' : '★'} ${s.label}`).join('  ·  ')}${brief.cureReadyInPot ? '  ·  Ready to Brew!' : ''}`
+            : brief.cureReadyInPot
+              ? 'Ready to Brew!'
+              : 'No required spells';
+        this.spatialStatusText.text = spellSummary;
+        this.spatialStatusText.style.color =
+          brief.cureReadyInPot || brief.dishPlated ? '#6ee7b7' : '#7dd3fc';
       }
       this.spatialBrewBtn.disabled = !canBrew;
       this.spatialWaiterBtn.disabled = waiterBusy;
@@ -1996,6 +2137,27 @@ export class CookingGameScene extends xb.Script {
     this.guideRareText.text =
       `• Phoenix Feather Spice [${phoenixStatus}]: Brew 2 dishes OR cast Ignis + Ember-Scale Drumstick.\n` +
       `• Celestial Dewdrop [${dewStatus}]: Say "Hands!" to serve 1 dish OR earn 180 Crowns.`;
+
+    if (this.chronicleBodyText) {
+      const enc = snap.activeHereticEncounter;
+      const nextVisitIn = Math.max(1, snap.nextHereticVisitAt - snap.patientsServedSinceHeretic);
+      const hereticLine = enc
+        ? `ACTIVE HERETIC VISIT (${enc.tier.tierLabel}): ${enc.envoy.name} demands ${enc.demandedRecipeName} — Win: +${enc.rewardCrowns} Cr / +${enc.rewardRepSteps} Rep | Tithe: ${enc.titheCrowns} Cr | Defy: −${enc.defyRepSteps} Rep`
+        : `THE ASHEN ORTHODOXY: Next envoy in <= ${nextVisitIn} patient(s) · Visits: ${snap.hereticVisitsCount} · Trials Won: ${snap.hereticTrialsWon}`;
+      this.chronicleBodyText.text =
+        `CH.${snap.currentChapter.chapterNumber}: ${snap.currentChapter.title} (${snap.ailmentsCured}/${snap.storyGoalCures} Cured)\n` +
+        `${snap.currentChapter.alchemistGoal}\n\n` +
+        `STANDING: ${snap.tavernRank.label} (${snap.repRankProgress}/${snap.repRankGoal}) — Boon: ${snap.tavernRank.boonName}\n` +
+        `SKILL: Lv.${snap.skillLevel} ${snap.skillTitle} (${snap.skillProgress}/${snap.skillProgressGoal}) — ${snap.activeSkillBoons.length} Boons Active\n` +
+        `PATIENT: ${snap.currentOrder.patronName} (${snap.currentOrder.ailmentName}) → ${getRecipeById(snap.currentOrder.desiredRecipeId)?.name ?? 'Cure'}\n\n` +
+        hereticLine;
+      this.chronicleHereticPanel.visible = Boolean(enc);
+      if (enc) {
+        this.chroniclePayBtn.label = `Pay ${enc.titheCrowns} Cr`;
+        this.chroniclePayBtn.disabled = snap.crowns < enc.titheCrowns;
+        this.chronicleDefyBtn.label = `Defy −${enc.defyRepSteps} Rep`;
+      }
+    }
 
     // Update 2D unified top HUD bar & slim cooktop dock
     this.hud.renderState(snap, waiterBusy);

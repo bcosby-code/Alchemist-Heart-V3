@@ -97,7 +97,7 @@ button {
   transform: translateY(0);
 }
 
-/* World-Matched Astroneer Twilight-Indigo HUD Shell (Zero backdrop-filter, >=85% clear 3D center) */
+/* World-Matched Astroneer Twilight-Indigo Unified Edge HUD (Zero backdrop-filter, clear central sightlines) */
 .hearth-hud {
   position: fixed;
   inset: 0;
@@ -106,7 +106,7 @@ button {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 14px 18px;
+  padding: 10px 14px;
   box-sizing: border-box;
 }
 
@@ -115,90 +115,197 @@ button {
   display: none;
 }
 
-.hud-top-bar {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-}
-
-.hud-crest {
+/* Single Unified Top HUD Strip — keeps patrons, tables, and served plates 100% unobstructed */
+.hud-unified-bar {
   pointer-events: auto;
-  background: rgba(22, 18, 46, 0.94);
-  border: 1.5px solid #4d6ef0;
-  border-radius: 12px;
-  padding: 10px 14px;
-  box-shadow: 0 6px 20px rgba(12, 9, 28, 0.55);
-  max-width: 400px;
-}
-
-.hud-crest-stats {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 14px;
+  width: 100%;
+  background: rgba(20, 16, 44, 0.93);
+  border: 1.5px solid #4d6ef0;
+  border-radius: 12px;
+  padding: 7px 14px;
+  box-sizing: border-box;
+  box-shadow: 0 6px 22px rgba(10, 8, 28, 0.56);
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.hud-unified-bar.is-penalty {
+  background: rgba(58, 15, 27, 0.96);
+  border-color: #ef4444;
+}
+
+.hud-unified-bar.is-cure {
+  border-color: #34d399;
+}
+
+.hud-stats-cluster {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  flex-shrink: 0;
 }
 
 .stat-block {
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 0;
 }
 
 .stat-kicker {
-  font-size: 0.66rem;
+  font-size: 0.62rem;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: #8eeeff;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.hud-rank-inline {
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  margin-left: 3px;
+  text-transform: none;
 }
 
 .stat-value {
   font-family: 'Cinzel', Georgia, serif;
-  font-size: 1.45rem;
+  font-size: 1.18rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  line-height: 1.1;
+  line-height: 1.12;
   color: #f7c948;
+  white-space: nowrap;
 }
 
 .stat-divider {
   width: 1px;
-  height: 28px;
-  background: rgba(56, 232, 255, 0.35);
+  height: 24px;
+  background: rgba(56, 232, 255, 0.28);
 }
 
-.hud-order-line {
-  margin-top: 6px;
-  font-size: 0.82rem;
-  color: #f4efe8;
-  border-top: 1px solid rgba(56, 232, 255, 0.25);
-  padding-top: 5px;
+.hud-mission-cluster {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 10px;
+  border-left: 1px solid rgba(56, 232, 255, 0.24);
+  border-right: 1px solid rgba(56, 232, 255, 0.24);
+  text-align: center;
 }
 
-.hud-top-actions {
+.hud-mission-primary {
+  font-size: 0.88rem;
+  line-height: 1.2;
+  color: #f8f4ec;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.hud-patron-name {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.hud-ailment-inline {
+  font-weight: 700;
+}
+
+.hud-mission-arrow {
+  color: #8eeeff;
+  font-weight: 700;
+}
+
+.hud-cure-name {
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.hud-mission-secondary {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #cfe6ff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  transition: color 0.16s ease;
+}
+
+.hud-mission-secondary.is-alert {
+  color: #fef08a;
+  font-weight: 700;
+}
+
+.hud-mission-secondary.is-cure {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.hud-mission-secondary.is-penalty {
+  color: #fecaca;
+  font-weight: 700;
+}
+
+.check-item {
+  color: #dbeafe;
+}
+
+.check-item.is-done {
+  color: #34d399;
+  font-weight: 700;
+}
+
+.check-item.is-req {
+  color: #7dd3fc;
+}
+
+.check-item.is-opt {
+  color: #fde68a;
+}
+
+.check-item.is-ready {
+  color: #6ee7b7;
+  font-weight: 700;
+}
+
+.check-sep {
+  color: rgba(148, 163, 184, 0.72);
+}
+
+.hud-actions-cluster {
   display: flex;
   align-items: center;
-  gap: 8px;
-  pointer-events: auto;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .hud-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  background: rgba(24, 20, 50, 0.94);
+  gap: 6px;
+  background: rgba(31, 26, 66, 0.95);
   color: #f8f4ec;
   border: 1.5px solid #4e69d9;
-  border-radius: 10px;
-  padding: 9px 14px;
-  font-size: 0.84rem;
+  border-radius: 9px;
+  padding: 7px 11px;
+  font-size: 0.8rem;
   font-weight: 600;
-  box-shadow: 0 4px 14px rgba(12, 9, 28, 0.48);
+  white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .hud-btn:hover {
-  background: rgba(42, 36, 86, 0.96);
+  background: rgba(48, 41, 98, 0.98);
   border-color: #38e8ff;
 }
 
@@ -234,40 +341,16 @@ button {
 }
 
 .hud-btn-icon {
-  padding: 9px 10px;
+  padding: 7px 8px;
 }
 
 .hud-icon {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
 }
 
-.hud-status-line {
-  flex: 0 1 430px;
-  min-width: 0;
-  margin: 0 auto;
-  background: rgba(20, 16, 44, 0.96);
-  border: 2px solid #38e8ff;
-  border-radius: 12px;
-  padding: 7px 14px;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #fff8ee;
-  text-align: center;
-  line-height: 1.3;
-  box-shadow: 0 6px 22px rgba(10, 8, 28, 0.62);
-  pointer-events: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.hud-status-line.is-updated {
-  background: rgba(34, 24, 72, 0.98);
-  border-color: #f7c948;
-  color: #fef9c3;
-}
-
-/* Unified Collapsible Bottom Kitchen Dock */
+/* Unified Collapsible Bottom Kitchen Dock — slim footprint below stone hearth */
 .hud-dock-wrap {
   display: flex;
   flex-direction: column;
@@ -282,9 +365,9 @@ button {
   color: #b7d7ff;
   border: 1.5px solid #4b67d8;
   border-bottom: none;
-  border-radius: 9px 9px 0 0;
-  padding: 4px 14px;
-  font-size: 0.74rem;
+  border-radius: 8px 8px 0 0;
+  padding: 3px 12px;
+  font-size: 0.72rem;
   font-weight: 600;
 }
 
@@ -295,15 +378,15 @@ button {
 
 .hud-dock {
   pointer-events: auto;
-  background: rgba(20, 16, 44, 0.95);
+  background: rgba(20, 16, 44, 0.94);
   border: 1.5px solid #4d6ef0;
-  border-radius: 14px;
-  padding: 10px 14px;
-  box-shadow: 0 10px 28px rgba(10, 8, 28, 0.62);
+  border-radius: 12px;
+  padding: 7px 11px;
+  box-shadow: 0 8px 24px rgba(10, 8, 28, 0.58);
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: min(960px, 96vw);
+  gap: 6px;
+  max-width: min(940px, 96vw);
 }
 
 .hud-dock.is-collapsed {
@@ -975,8 +1058,631 @@ button {
   gap: 10px;
 }
 
-@media (max-width: 960px) {
-  .hud-status-line {
-    display: none;
+/* Consequence Schematic, Tavern Status & Multi-Tier Spell Styles */
+.stat-value-cyan {
+  color: #38e8ff;
+}
+
+.stat-value-violet {
+  color: #c084fc;
+}
+
+.dock-spell-btn.is-required {
+  border-color: #38e8ff;
+  box-shadow: 0 0 0 1px rgba(56, 232, 255, 0.55);
+  color: #e0f9ff;
+}
+
+.dock-primary-btn.is-cure-ready {
+  background: #0d9488;
+  border-color: #6ee7b7;
+}
+
+.dock-primary-btn.is-cure-ready:hover:not(:disabled) {
+  background: #14b8a6;
+}
+
+.consequence-schematic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 600px) {
+  .consequence-schematic-grid {
+    grid-template-columns: 1fr;
   }
+}
+
+.consequence-card {
+  background: #231b4a;
+  border: 1.5px solid rgba(85, 108, 214, 0.55);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.consequence-card.is-positive {
+  border-color: #34d399;
+  background: #17333d;
+}
+
+.consequence-card.is-mythic {
+  border-color: #f7c948;
+  background: #33254f;
+}
+
+.consequence-card.is-warning {
+  border-color: #f97316;
+  background: #3a2224;
+}
+
+.consequence-card.is-danger {
+  border-color: #ef4444;
+  background: #3f1726;
+}
+
+.consequence-card-head {
+  font-family: 'Cinzel', Georgia, serif;
+  font-size: 0.88rem;
+  color: #fff8eb;
+}
+
+.consequence-trigger {
+  margin: 0;
+  color: #d6deff;
+  line-height: 1.35;
+}
+
+.consequence-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(12, 10, 28, 0.52);
+  font-size: 0.76rem;
+  color: #fff4d6;
+}
+
+.consequence-outcome {
+  margin: 0;
+  font-size: 0.76rem;
+  color: #cbd5f5;
+  line-height: 1.32;
+}
+
+.rank-ladder-strip {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rank-ladder-item {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background: rgba(16, 12, 38, 0.65);
+}
+
+.chronicle-status-box {
+  background: #231c4c;
+  border: 1.5px solid rgba(56, 232, 255, 0.45);
+  border-radius: 12px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.status-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.status-metric-tile {
+  background: rgba(14, 10, 34, 0.55);
+  border: 1px solid rgba(85, 108, 214, 0.45);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.84rem;
+}
+
+.seated-roster-line {
+  font-size: 0.79rem;
+  color: #cbd5f5;
+  line-height: 1.35;
+}
+
+.chronicle-log-entry.is-incident {
+  background: #361829;
+  border-color: rgba(239, 68, 68, 0.72);
+}
+
+.chronicle-incident-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fff1f2;
+  background: #dc2626;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.chronicle-log-meta.is-incident-meta {
+  color: #fecaca;
+}
+
+.recipe-tiers {
+  margin-top: 5px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.recipe-tier-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: rgba(56, 232, 255, 0.14);
+  border: 1px solid rgba(56, 232, 255, 0.55);
+  color: #a5f3fc;
+}
+
+.recipe-tier-badge.is-optional {
+  background: rgba(247, 201, 72, 0.12);
+  border-color: rgba(247, 201, 72, 0.45);
+  color: #fde68a;
+}
+
+@media (max-width: 960px) {
+  .hud-unified-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .hud-mission-cluster {
+    order: 3;
+    flex-basis: 100%;
+    border-left: none;
+    border-right: none;
+    border-top: 1px solid rgba(56, 232, 255, 0.22);
+    padding: 4px 0 0;
+  }
+}
+
+/* Compact 10-Step Progression Micro-Bars in Top HUD */
+.stat-block-prog {
+  min-width: 62px;
+  gap: 2px;
+}
+
+.hud-step-inline {
+  margin-left: 3px;
+  color: #e9d5ff;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.hud-mini-progress {
+  width: 100%;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.26);
+  overflow: hidden;
+  margin-top: 1px;
+}
+
+.hud-mini-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+.hud-mini-fill.is-rep {
+  background: #38e8ff;
+}
+
+.hud-mini-fill.is-skill {
+  background: #c084fc;
+}
+
+/* Chronicle 10-Step Progression Bars & Boons Ladders */
+.prog-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+
+.prog-bar-track {
+  flex: 1 1 auto;
+  height: 7px;
+  border-radius: 99px;
+  background: rgba(148, 163, 184, 0.22);
+  overflow: hidden;
+}
+
+.prog-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.25s ease;
+}
+
+.prog-bar-fill.is-skill-fill {
+  background: linear-gradient(90deg, #a855f7 0%, #e879f9 100%);
+}
+
+.prog-bar-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #e2e8ff;
+  white-space: nowrap;
+}
+
+.active-boon-callout {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: #fde68a;
+  line-height: 1.3;
+}
+
+.seated-roster-mini {
+  margin-top: 3px;
+  font-size: 0.72rem;
+  color: #b7c8ff;
+}
+
+.boons-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.boons-subhead {
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #8eeeff;
+}
+
+.boons-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 640px) {
+  .boons-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.boon-card {
+  background: rgba(15, 11, 36, 0.62);
+  border: 1px solid rgba(85, 108, 214, 0.36);
+  border-radius: 9px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.boon-card.is-unlocked,
+.boon-card.is-current {
+  background: rgba(20, 48, 58, 0.68);
+  border-color: rgba(52, 211, 153, 0.65);
+}
+
+.boon-card.is-next {
+  background: rgba(45, 30, 82, 0.72);
+  border-color: rgba(247, 201, 72, 0.65);
+}
+
+.boon-card.is-locked {
+  opacity: 0.68;
+}
+
+.boon-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #fff6e5;
+}
+
+.boon-state-badge {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(148, 163, 184, 0.22);
+  color: #cbd5f5;
+  white-space: nowrap;
+}
+
+.boon-state-badge.is-unlocked,
+.boon-state-badge.is-current {
+  background: #34d399;
+  color: #052e16;
+}
+
+.boon-state-badge.is-next {
+  background: #f7c948;
+  color: #191432;
+}
+
+.boon-name,
+.boon-effect-line {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #fde68a;
+}
+
+.boon-effect {
+  font-weight: 600;
+  color: #a5f3fc;
+}
+
+.boon-desc {
+  margin: 0;
+  font-size: 0.71rem;
+  color: #cbd5f5;
+  line-height: 1.3;
+}
+
+/* The Ashen Orthodoxy — Heretic Faction HUD & Chronicle Styles (zero backdrop-filter) */
+.hud-unified-bar.is-heretic-hostile {
+  background: rgba(48, 14, 24, 0.96);
+  border-color: #f87171;
+  box-shadow: 0 6px 24px rgba(220, 38, 38, 0.35);
+  gap: 9px;
+  padding: 6px 10px;
+}
+
+.hud-unified-bar.is-heretic-secret {
+  background: rgba(44, 28, 16, 0.96);
+  border-color: #f59e0b;
+  box-shadow: 0 6px 24px rgba(245, 158, 11, 0.3);
+  gap: 9px;
+  padding: 6px 10px;
+}
+
+.hud-unified-bar.is-heretic-hostile .hud-mission-primary,
+.hud-unified-bar.is-heretic-secret .hud-mission-primary {
+  font-size: 0.81rem;
+}
+
+.hud-unified-bar.is-heretic-hostile .hud-mission-cluster,
+.hud-unified-bar.is-heretic-secret .hud-mission-cluster {
+  padding: 0 7px;
+}
+
+.hud-heretic-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-heretic-actions.is-hidden {
+  display: none;
+}
+
+.hud-btn-tithe {
+  background: #5a3812;
+  border-color: #f59e0b;
+  color: #fef3c7;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+}
+
+.hud-btn-tithe:hover:not(:disabled) {
+  background: #784b18;
+  border-color: #fde68a;
+}
+
+.hud-btn-tithe:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.hud-btn-defy {
+  background: #5b1824;
+  border-color: #f87171;
+  color: #ffe4e6;
+  padding: 5px 8px;
+  font-size: 0.72rem;
+}
+
+.hud-btn-defy:hover {
+  background: #7f1d2d;
+  border-color: #fca5a5;
+}
+
+.heretic-box {
+  background: #231942;
+  border: 1.5px solid rgba(248, 113, 113, 0.45);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.heretic-lore-text {
+  margin: 0;
+  font-family: 'Crimson Pro', Georgia, serif;
+  font-size: 0.98rem;
+  line-height: 1.38;
+  color: #f3e8ff;
+}
+
+.heretic-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  background: rgba(14, 10, 34, 0.6);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 0.8rem;
+  color: #fde68a;
+}
+
+.heretic-active-banner {
+  border-radius: 10px;
+  padding: 11px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.heretic-active-banner.is-hostile {
+  background: #3a1423;
+  border: 1.5px solid #f87171;
+}
+
+.heretic-active-banner.is-secret {
+  background: #3b2814;
+  border: 1.5px solid #f59e0b;
+}
+
+.heretic-banner-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.heretic-disposition-badge {
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.heretic-disposition-badge.is-hostile {
+  background: #dc2626;
+  color: #fff1f2;
+}
+
+.heretic-disposition-badge.is-secret {
+  background: #d97706;
+  color: #fffbeb;
+}
+
+.heretic-demand-line {
+  margin: 0;
+  font-size: 0.84rem;
+  color: #fff4d6;
+}
+
+.heretic-stakes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+}
+
+.heretic-stake {
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+}
+
+.heretic-stake.is-win {
+  background: rgba(16, 185, 129, 0.18);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  color: #a7f3d0;
+}
+
+.heretic-stake.is-fail {
+  background: rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(248, 113, 113, 0.55);
+  color: #fecaca;
+}
+
+.heretic-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.heretic-tier-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+@media (max-width: 640px) {
+  .heretic-tier-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.heretic-tier-card {
+  background: rgba(15, 11, 36, 0.65);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-radius: 9px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.heretic-tier-card.is-current {
+  background: rgba(68, 22, 38, 0.72);
+  border-color: #f59e0b;
+}
+
+.heretic-tier-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: #fff6e5;
+}
+
+.heretic-tier-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 8px;
+  font-size: 0.72rem;
+  color: #cbd5f5;
+}
+
+.chronicle-log-entry.is-heretic-tithe {
+  background: #362819;
+  border-color: rgba(245, 158, 11, 0.65);
+}
+
+.chronicle-tithe-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #1c1106;
+  background: #f59e0b;
+  padding: 2px 8px;
+  border-radius: 6px;
 }

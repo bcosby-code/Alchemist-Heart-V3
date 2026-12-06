@@ -11,11 +11,16 @@ import {
 import {
   ALL_INGREDIENTS,
   CookingEngine,
-  VR_GESTURE_SCHEMATIC,
-  buildOrderDirections,
+  GLAZE_TIER_BONUSES,
+  GLAZE_TIER_LABELS,
+  RECIPES,
+  buildCompactHudBrief,
   clampPitchAngle,
   getIngredientById,
   getRecipeById,
+  getRecipeSpellRequirementTags,
+  heatLevelRank,
+  previewCauldronRecipe,
   type IngredientId,
   type OrderDef,
   type PinchStationId,
@@ -163,20 +168,11 @@ export class CookingGameScene extends xb.Script {
   private hearthPointLight!: THREE.PointLight;
   private envRenderTarget: THREE.WebGLRenderTarget | null = null;
 
-  // World-Space Spatial UI (XR Blocks UICard / UIButton / UIScrollView)
-  // Left-flank enlarged Patient Diagnosis & Cure Directions Card
-  private orderCard!: xb.UICard;
-  private orderChapterText!: xb.UIText;
-  private orderAilmentText!: xb.UIText;
-  private orderQuoteText!: xb.UIText;
-  private orderDishTitleText!: xb.UIText;
-  private orderPatronText!: xb.UIText;
-  private orderDirectionsText!: xb.UIText;
-
-  // Right-flank VR Kitchen Controls & Clickable Voice Card
-  private vrControlsCard!: xb.UICard;
-  private vrHandsStatusText!: xb.UIText;
-  private vrStatusText!: xb.UIText;
+  // World-Space Spatial UI — ONE high overhead VR-only board (never blocks patrons or tables)
+  private spatialHudCard!: xb.UICard;
+  private spatialStatsText!: xb.UIText;
+  private spatialPatientText!: xb.UIText;
+  private spatialFormulaText!: xb.UIText;
   private spatialVoiceBtn!: xb.UIButton;
   private spatialBrewBtn!: xb.UIButton;
   private spatialWaiterBtn!: xb.UIButton;
@@ -185,10 +181,6 @@ export class CookingGameScene extends xb.Script {
   private guideCard!: xb.UICard;
   private guideRareText!: xb.UIText;
 
-  // Center-above-cauldron Live Status & Latest-Change Readout Card (non-blocking, high-contrast)
-  private cauldronReadoutCard!: xb.UICard;
-  private cauldronSummaryText!: xb.UIText;
-  private cauldronChangeText!: xb.UIText;
   private transientChangeMessage: string | null = null;
   private transientChangeUntil = 0;
   private lastWaiterState = 'idle_hidden';
@@ -367,6 +359,8 @@ export class CookingGameScene extends xb.Script {
       onBrew: () => this.handleBrew(),
       onClear: () => this.handleClearCauldron(),
       onCallWaiter: () => this.handleCallWaiter('button'),
+      onPayHereticTithe: () => this.handlePayHereticTithe(),
+      onDefyHeretic: () => this.handleDefyHeretic(),
       onToggleGuide: (open) => this.toggleGuide(open),
       onToggleChronicle: (open) => this.toggleChronicle(open),
       onPanPitch: (delta) => this.panPitch(delta),
@@ -374,6 +368,16 @@ export class CookingGameScene extends xb.Script {
       onToggleMic: () => this.toggleVoiceListening(),
       onToggleMute: () => this.toggleMute(),
     });
+
+    // Expose a clean testing hook for verifying Heretic visits without mutating gameplay flow
+    (window as unknown as Record<string, unknown>).__triggerHereticVisit = (
+      disposition?: 'hostile_ultimatum' | 'secret_convert',
+    ) => {
+      const enc = this.engine.triggerHereticEncounterNow(disposition);
+      this.announceHereticArrival(enc.envoy.name, enc.disposition === 'hostile_ultimatum', enc.demandedRecipeName, enc.titheCrowns);
+      this.syncUI();
+      return enc;
+    };
 
     // Initialize Dual-Tier Voice Listener (Web Speech API + Universal VR Mic Fallback)
     this.voiceListener = new VoiceHandsListener({
@@ -395,248 +399,71 @@ export class CookingGameScene extends xb.Script {
   }
 
   private buildSpatialUI(): void {
-    // 1. Enlarged Left-Flank Floating Window — Patient Diagnosis, Cure Directions + VR Hand Gesture Schematic
-    this.orderChapterText = new xb.UIText({
-      text: 'CH. 1 · THE STARFALL MIASMA  (0/4 CURED)',
+    // 1. Single Streamlined Overhead Spatial Board (Immersive VR only; mounted high above patrons & tables)
+    this.spatialStatsText = new xb.UIText({
+      text: 'Cured 0/4  ·  50 Cr  ·  Rep 65 (Respected)  ·  Lv.2',
+      pointerEvents: 'none',
       style: {
         fontSize: 18,
         fontWeight: 'bold',
         color: '#f7c948',
-        textAlign: 'left',
-      },
-    });
-
-    this.orderAilmentText = new xb.UIText({
-      text: '⚠ AILMENT: Moonlight Float-Hiccups',
-      style: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        lineHeight: 1.2,
-        color: '#a855f7',
-        textAlign: 'left',
-      },
-    });
-
-    this.orderQuoteText = new xb.UIText({
-      text: '"Alchemist, brew a cure before I float off my stool!"',
-      style: {
-        fontSize: 18,
-        lineHeight: 1.25,
-        color: '#fef3c7',
-        textAlign: 'left',
+        textAlign: 'center',
         width: '100%',
       },
     });
 
-    this.orderDishTitleText = new xb.UIText({
-      text: 'CURE: Moonmilk Griffin Fondue',
-      style: {
-        fontSize: 33,
-        fontWeight: 'bold',
-        lineHeight: 1.15,
-        color: '#fff9ee',
-        textAlign: 'left',
-      },
-    });
-
-    this.orderPatronText = new xb.UIText({
-      text: 'Lady Isolde (Knight-Captain)  ·  +50 Cr Cure Bonus',
-      style: {
-        fontSize: 21,
-        fontWeight: 'bold',
-        lineHeight: 1.22,
-        color: '#38e8ff',
-        textAlign: 'left',
-      },
-    });
-
-    this.orderDirectionsText = new xb.UIText({
-      text: '1. PINCH:  ○ Griffin Wing  +  ○ Moonmilk',
+    this.spatialPatientText = new xb.UIText({
+      text: 'Lady Isolde (Float-Hiccups)  →  Moonmilk Griffin Fondue',
+      pointerEvents: 'none',
       style: {
         fontSize: 23,
         fontWeight: 'bold',
-        lineHeight: 1.48,
-        color: '#ffffff',
-        textAlign: 'left',
-        whiteSpace: 'pre-line',
+        lineHeight: 1.18,
+        color: '#fff9ee',
+        textAlign: 'center',
         width: '100%',
       },
     });
 
-    const gestureTiles = VR_GESTURE_SCHEMATIC.slice(0, 6);
-    const gestureRows: xb.UIPanel[] = [];
-    for (let i = 0; i < gestureTiles.length; i += 2) {
-      const left = gestureTiles[i];
-      const right = gestureTiles[i + 1];
-      const rowChildren = [left, right]
-        .filter((item): item is NonNullable<typeof item> => Boolean(item))
-        .map(
-          (item) =>
-            new xb.UIPanel({
-              style: {
-                flexGrow: 1,
-                flexBasis: 0,
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                paddingTop: 8,
-                paddingBottom: 8,
-                paddingLeft: 12,
-                paddingRight: 12,
-                borderRadius: 10,
-                backgroundColor: 'rgba(38, 31, 82, 0.94)',
-                borderColor: 'rgba(56, 232, 255, 0.45)',
-                borderWidth: 1.5,
-              },
-              children: [
-                new xb.UIText({
-                  text: item.pose,
-                  style: {
-                    fontSize: 19,
-                    fontWeight: 'bold',
-                    color: '#f7c948',
-                    textAlign: 'left',
-                  },
-                }),
-                new xb.UIText({
-                  text: item.action,
-                  style: {
-                    fontSize: 19,
-                    fontWeight: 'bold',
-                    color: '#ffffff',
-                    textAlign: 'right',
-                  },
-                }),
-              ],
-            }),
-        );
-
-      gestureRows.push(
-        new xb.UIPanel({
-          style: { width: '100%', flexDirection: 'row', gap: 10 },
-          children: rowChildren,
-        }),
-      );
-    }
-
-    const gestureSchematicBox = new xb.UIPanel({
+    this.spatialFormulaText = new xb.UIText({
+      text: '○ Griffin Wing + ○ Moonmilk · ○ Swirl ×1',
+      pointerEvents: 'none',
       style: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        lineHeight: 1.22,
+        color: '#38e8ff',
+        textAlign: 'center',
         width: '100%',
-        flexDirection: 'column',
-        gap: 8,
-        padding: 14,
-        borderRadius: 14,
-        backgroundColor: 'rgba(26, 21, 58, 0.95)',
-        borderColor: 'rgba(56, 232, 255, 0.5)',
-        borderWidth: 1.5,
       },
-      children: [
-        new xb.UIText({
-          text: 'VR PINCH & COOKTOP CONTROLS (NO CONTROLLERS)',
-          style: {
-            fontSize: 18,
-            fontWeight: 'bold',
-            color: '#f7c948',
-            textAlign: 'left',
-          },
-        }),
-        ...gestureRows,
-        new xb.UIText({
-          text: 'SAY "HANDS" or PINCH BELL  →  Summon Palmo (Hand Server)',
-          style: {
-            fontSize: 20,
-            fontWeight: 'bold',
-            color: '#6ee7b7',
-            textAlign: 'center',
-            width: '100%',
-          },
-        }),
-      ],
     });
 
-    this.orderCard = new xb.UICard({
-      size: { width: 1.1, height: 'auto' },
-      pixelSize: 0.00142,
-      manipulation: true,
-      edge: true,
-      style: {
-        flexDirection: 'column',
-        alignItems: 'flex-start',
-        gap: 10,
-        padding: 20,
-        backgroundColor: 'rgba(20, 16, 44, 0.96)',
-        borderColor: '#38e8ff',
-        borderWidth: 2.5,
-        borderRadius: 20,
-      },
-      children: [
-        this.orderChapterText,
-        this.orderAilmentText,
-        this.orderQuoteText,
-        this.orderDishTitleText,
-        this.orderPatronText,
-        new xb.UIPanel({
-          style: {
-            width: '100%',
-            padding: 14,
-            borderRadius: 14,
-            backgroundColor: 'rgba(34, 28, 74, 0.95)',
-            borderColor: 'rgba(247, 201, 72, 0.55)',
-            borderWidth: 1.5,
-          },
-          children: [this.orderDirectionsText],
-        }),
-        gestureSchematicBox,
-      ],
-    });
-    this.orderCard.name = 'Patient Diagnosis & Cure Card';
-    this.orderCard.position.set(-1.4, 1.56, -1.16);
-    this.orderCard.rotation.y = 0.34;
-    this.add(this.orderCard);
-
-    // 2. Right-Flank VR Kitchen Controls & Clickable Voice "Hands" Card
-    const darkBtnStyle = {
+    const compactBtnStyle = {
       flexGrow: 1,
-      backgroundColor: '#2a3472',
+      backgroundColor: '#242d66',
       color: '#f4f7ff',
       borderColor: '#5c7cfa',
       borderWidth: 1.5,
-      fontSize: 18,
-      ':hover': { backgroundColor: '#3b4899' },
-    };
-
-    const goldBtnStyle = {
-      width: '100%' as const,
-      backgroundColor: '#f7c948',
-      color: '#191432',
-      borderColor: '#fff2b2',
-      borderWidth: 1.5,
-      fontSize: 18,
-      ':hover': { backgroundColor: '#ffd866' },
+      fontSize: 17,
+      ':hover': { backgroundColor: '#36438f' },
     };
 
     this.spatialVoiceBtn = new xb.UIButton({
-      label: 'Enable Voice "Hands"',
+      label: 'Mic',
       icon: 'mic',
       ariaLabel: 'Toggle Voice Recognition for Hands in VR',
       style: {
-        width: '100%',
-        backgroundColor: '#2a3472',
-        color: '#f4f7ff',
+        ...compactBtnStyle,
         borderColor: '#38e8ff',
-        borderWidth: 2,
-        fontSize: 19,
-        fontWeight: 'bold',
-        ':hover': { backgroundColor: '#3b4899' },
       },
       onClick: () => this.toggleVoiceListening(),
     });
 
     this.spatialBrewBtn = new xb.UIButton({
-      label: 'Brew Dish',
+      label: 'Brew',
       icon: 'science',
       style: {
-        ...darkBtnStyle,
+        ...compactBtnStyle,
         backgroundColor: '#7c3aed',
         color: '#ffffff',
         borderColor: '#e9d5ff',
@@ -649,10 +476,10 @@ export class CookingGameScene extends xb.Script {
     });
 
     this.spatialWaiterBtn = new xb.UIButton({
-      label: 'Say "Hands!"',
+      label: 'Hands!',
       icon: 'room_service',
       style: {
-        ...darkBtnStyle,
+        ...compactBtnStyle,
         backgroundColor: '#147a55',
         color: '#ecfdf5',
         borderColor: '#6ee7b7',
@@ -664,18 +491,11 @@ export class CookingGameScene extends xb.Script {
       },
     });
 
-    this.spatialGuideBtn = new xb.UIButton({
-      label: 'Grimoire',
-      icon: 'menu_book',
-      style: { ...goldBtnStyle, width: undefined, flexGrow: 1 },
-      onClick: () => this.toggleGuide(),
-    });
-
     this.spatialChronicleBtn = new xb.UIButton({
       label: 'Chronicle',
       icon: 'auto_stories',
       style: {
-        ...darkBtnStyle,
+        ...compactBtnStyle,
         backgroundColor: '#124958',
         color: '#ecfeff',
         borderColor: '#38e8ff',
@@ -684,160 +504,61 @@ export class CookingGameScene extends xb.Script {
       onClick: () => this.toggleChronicle(),
     });
 
-    this.vrHandsStatusText = new xb.UIText({
-      text: 'HANDS: Neutral Rest (Pinch 1 item at a time)',
+    this.spatialGuideBtn = new xb.UIButton({
+      label: 'Grimoire',
+      icon: 'menu_book',
       style: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        lineHeight: 1.3,
-        color: '#f7c948',
-        textAlign: 'center',
-        width: '100%',
+        ...compactBtnStyle,
+        backgroundColor: '#f7c948',
+        color: '#191432',
+        borderColor: '#fff2b2',
+        ':hover': { backgroundColor: '#ffd866' },
       },
+      onClick: () => this.toggleGuide(),
     });
 
-    this.vrStatusText = new xb.UIText({
-      text: 'Say "Hands" aloud or pinch Voice above.',
-      style: {
-        fontSize: 17,
-        fontWeight: 'bold',
-        lineHeight: 1.32,
-        color: '#e6eeff',
-        textAlign: 'center',
-        width: '100%',
-      },
-    });
-
-    this.vrControlsCard = new xb.UICard({
-      size: { width: 0.8, height: 'auto' },
-      pixelSize: 0.00135,
+    this.spatialHudCard = new xb.UICard({
+      size: { width: 1.36, height: 'auto' },
+      pixelSize: 0.00126,
       manipulation: true,
       edge: true,
       style: {
         flexDirection: 'column',
-        gap: 10,
-        padding: 18,
-        backgroundColor: 'rgba(20, 16, 44, 0.96)',
-        borderColor: '#38e8ff',
-        borderWidth: 2,
-        borderRadius: 18,
-      },
-      children: [
-        new xb.UIText({
-          text: 'KITCHEN & VOICE',
-          style: { fontSize: 21, fontWeight: 'bold', color: '#f7c948', textAlign: 'center', width: '100%' },
-        }),
-        new xb.UIPanel({
-          style: {
-            width: '100%',
-            paddingTop: 8,
-            paddingBottom: 8,
-            paddingLeft: 12,
-            paddingRight: 12,
-            borderRadius: 10,
-            backgroundColor: 'rgba(34, 28, 74, 0.95)',
-            borderColor: 'rgba(56, 232, 255, 0.5)',
-            borderWidth: 1.5,
-          },
-          children: [this.vrHandsStatusText],
-        }),
-        this.spatialVoiceBtn,
-        new xb.UIPanel({
-          style: { width: '100%', flexDirection: 'row', gap: 8 },
-          children: [
-            new xb.UIButton({
-              label: 'Ignis',
-              style: darkBtnStyle,
-              onClick: () => {
-                if (!this.realHandTracker?.tryAcquireSingleAction()) return;
-                this.handleCastSpell('ignite');
-              },
-            }),
-            new xb.UIButton({
-              label: 'Swirl',
-              style: darkBtnStyle,
-              onClick: () => {
-                if (!this.realHandTracker?.tryAcquireSingleAction()) return;
-                this.handleCastSpell('stir');
-              },
-            }),
-            new xb.UIButton({
-              label: 'Glaze',
-              style: darkBtnStyle,
-              onClick: () => {
-                if (!this.realHandTracker?.tryAcquireSingleAction()) return;
-                this.handleCastSpell('enchant');
-              },
-            }),
-          ],
-        }),
-        new xb.UIPanel({
-          style: { width: '100%', flexDirection: 'row', gap: 8 },
-          children: [this.spatialBrewBtn, this.spatialWaiterBtn],
-        }),
-        new xb.UIPanel({
-          style: { width: '100%', flexDirection: 'row', gap: 8 },
-          children: [this.spatialChronicleBtn, this.spatialGuideBtn],
-        }),
-        this.vrStatusText,
-      ],
-    });
-    this.vrControlsCard.name = 'VR Kitchen & Voice Controls';
-    this.vrControlsCard.position.set(1.38, 1.76, -1.16);
-    this.vrControlsCard.rotation.y = -0.34;
-    this.add(this.vrControlsCard);
-
-    // 2b. High-Contrast World-Space Live Cauldron & Latest-Change Banner directly above the hearth
-    this.cauldronSummaryText = new xb.UIText({
-      text: 'CAULDRON (0/3): Empty  ·  HEAT: Warm  ·  POTENCY: 100%',
-      pointerEvents: 'none',
-      style: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        lineHeight: 1.25,
-        color: '#38e8ff',
-        textAlign: 'center',
-        width: '100%',
-      },
-    });
-
-    this.cauldronChangeText = new xb.UIText({
-      text: 'Drag & drop 2–3 ingredients into the Purple Cauldron Monster to begin.',
-      pointerEvents: 'none',
-      style: {
-        fontSize: 27,
-        fontWeight: 'bold',
-        lineHeight: 1.25,
-        color: '#ffffff',
-        textAlign: 'center',
-        width: '100%',
-      },
-    });
-
-    this.cauldronReadoutCard = new xb.UICard({
-      size: { width: 1.18, height: 'auto' },
-      pixelSize: 0.00138,
-      pointerEvents: 'none',
-      style: {
-        flexDirection: 'column',
         alignItems: 'center',
-        gap: 6,
+        gap: 7,
         paddingTop: 12,
         paddingBottom: 12,
         paddingLeft: 18,
         paddingRight: 18,
-        backgroundColor: 'rgba(20, 16, 44, 0.95)',
+        backgroundColor: 'rgba(20, 16, 44, 0.94)',
         borderColor: '#38e8ff',
-        borderWidth: 2.5,
+        borderWidth: 2,
         borderRadius: 16,
       },
-      children: [this.cauldronSummaryText, this.cauldronChangeText],
+      children: [
+        this.spatialStatsText,
+        this.spatialPatientText,
+        this.spatialFormulaText,
+        new xb.UIPanel({
+          style: { width: '100%', flexDirection: 'row', gap: 8 },
+          children: [
+            this.spatialVoiceBtn,
+            this.spatialBrewBtn,
+            this.spatialWaiterBtn,
+            this.spatialChronicleBtn,
+            this.spatialGuideBtn,
+          ],
+        }),
+      ],
     });
-    this.cauldronReadoutCard.name = 'Live Cauldron Change Readout';
-    this.cauldronReadoutCard.position.set(0, 1.78, -1.5);
-    this.add(this.cauldronReadoutCard);
+    this.spatialHudCard.name = 'Unified Overhead Alchemist HUD';
+    // Mounted high overhead above patrons & dining tables so central sightlines stay 100% open
+    this.spatialHudCard.position.set(0, 2.38, -1.62);
+    this.spatialHudCard.rotation.x = 0.22;
+    this.spatialHudCard.visible = false;
+    this.add(this.spatialHudCard);
 
-    // 3. Expandable World-Space Grimoire Instructions Card
+    // 2. Expandable World-Space Grimoire Instructions Card (VR-only on demand)
     this.guideRareText = new xb.UIText({
       text: '• Phoenix Feather Spice [LOCKED]: Brew 2 dishes OR cast Ignis + Ember-Scale Drumstick.\n• Celestial Dewdrop [LOCKED]: Say "Hands!" to serve 1 dish OR reach 180 Crowns.',
       style: {
@@ -930,9 +651,7 @@ export class CookingGameScene extends xb.Script {
     // Show Hand Gesture Schematic Tutorial ahead of starting the game without altering gameplay UI
     this.tutorialActive = true;
     document.body.dataset.state = 'tutorial';
-    this.orderCard.visible = false;
-    this.vrControlsCard.visible = false;
-    this.cauldronReadoutCard.visible = false;
+    this.spatialHudCard.visible = false;
     this.guideCard.visible = false;
     this.particles.mesh.visible = false;
     this.hud.setVisible(false);
@@ -945,10 +664,9 @@ export class CookingGameScene extends xb.Script {
     this.tutorialActive = false;
     this.gestureTutorial.hide();
 
-    // Reveal the gameplay interface
-    this.orderCard.visible = true;
-    this.vrControlsCard.visible = true;
-    this.cauldronReadoutCard.visible = true;
+    // Show the single overhead 3D board ONLY in immersive VR; Desktop uses the single unified 2D top bar
+    const isPresentingXR = Boolean(xb.core.renderer?.xr?.isPresenting);
+    this.spatialHudCard.visible = isPresentingXR;
     this.particles.mesh.visible = true;
     this.hud.setVisible(true);
     document.body.dataset.state = 'playing';
@@ -959,8 +677,8 @@ export class CookingGameScene extends xb.Script {
     const snap = this.engine.getSnapshot();
     const firstCure = getRecipeById(snap.currentOrder.desiredRecipeId)?.name ?? 'the remedy';
     this.showStatusBanner(
-      `Ch. 1: Starfall Miasma! ${snap.currentOrder.patronName} has ${snap.currentOrder.ailmentName} — brew ${firstCure}!`,
-      6000,
+      `New Patient: ${snap.currentOrder.patronName} (${snap.currentOrder.ailmentShortLabel}) → ${firstCure}`,
+      4200,
     );
     this.syncUI();
   }
@@ -969,18 +687,14 @@ export class CookingGameScene extends xb.Script {
     if (this.tutorialActive) return;
     this.pinchStations.get(id)?.triggerPulse();
     if (id === 'ignite') {
-      this.showStatusBanner('Pinched Ignis Rune — Casting Ignis Hearth!', 2200);
       this.handleCastSpell('ignite');
     } else if (id === 'stir') {
-      this.showStatusBanner('Pinched Swirl Rune — Casting Arcane Swirl!', 2200);
       this.handleCastSpell('stir');
     } else if (id === 'enchant') {
-      this.showStatusBanner('Pinched Glaze Rune — Casting Rune Glaze!', 2200);
       this.handleCastSpell('enchant');
     } else if (id === 'brew') {
       this.handleBrew();
     } else if (id === 'clear') {
-      this.showStatusBanner('Pinched Clear Rune — Cauldron Emptied!', 2000);
       this.handleClearCauldron();
     } else if (id === 'call-waiter') {
       this.handleCallWaiter('bell');
@@ -1326,21 +1040,9 @@ export class CookingGameScene extends xb.Script {
     this.lastHandStatusKey = key;
 
     const trackedList: string[] = [];
-    if (handStatus.leftTracked) trackedList.push('L ✓');
-    if (handStatus.rightTracked) trackedList.push('R ✓');
-
+    if (handStatus.leftTracked) trackedList.push('L');
+    if (handStatus.rightTracked) trackedList.push('R');
     const activePose = handStatus.rightPose ?? handStatus.leftPose;
-    if (trackedList.length > 0) {
-      this.vrHandsStatusText.text = `HANDS: ${trackedList.join(' ')} · ${stateTag}`;
-      this.vrHandsStatusText.style.color = activePose
-        ? '#fde047'
-        : handStatus.inCooldown
-          ? '#fbbf24'
-          : '#93c5fd';
-    } else {
-      this.vrHandsStatusText.text = 'HANDS: Neutral Rest (Drag or pinch 1 item)';
-      this.vrHandsStatusText.style.color = '#fde68a';
-    }
 
     document.body.dataset.handsTracked = trackedList.length > 0 ? trackedList.join(',') : 'none';
     document.body.dataset.handPose = activePose ?? (trackedList.length > 0 ? 'neutral' : 'none');
@@ -1413,6 +1115,64 @@ export class CookingGameScene extends xb.Script {
     this.syncUI();
   }
 
+  private announceHereticArrival(
+    envoyName: string,
+    isHostile: boolean,
+    demandedRecipeName: string,
+    titheCrowns: number,
+  ): void {
+    const spot = this.customers.getHereticDeliverySpot();
+    this.particles.emitBurst(spot.tableLookPos, isHostile ? 0xf43f5e : 0xf59e0b, 30, 0.85);
+    this.sound.playWaiterBell();
+    this.showStatusBanner(
+      isHostile
+        ? `⚠ ${envoyName} demands ${demandedRecipeName} or ${titheCrowns} Cr Tithe!`
+        : `✦ ${envoyName} seeks ${demandedRecipeName} (+Bonus Crowns & Rep)!`,
+      3000,
+    );
+    this.speakTavernLine(
+      isHostile
+        ? `Watch out! ${envoyName} of the Ashen Orthodoxy is demanding ${demandedRecipeName} or a tithe!`
+        : `Psst! ${envoyName} sneaked in seeking a secret cure of ${demandedRecipeName}!`,
+    );
+  }
+
+  private handlePayHereticTithe(): void {
+    if (this.tutorialActive) return;
+    const res = this.engine.payHereticTithe();
+    if (!res.ok) {
+      this.sound.playIngredientReturn();
+      this.showStatusBanner(this.engine.getSnapshot().lastEventMessage, 4200);
+      this.syncUI();
+      return;
+    }
+    this.sound.playWaiterServe();
+    const spot = this.customers.getHereticDeliverySpot();
+    this.particles.emitBurst(spot.tableLookPos, 0xf7c948, 26, 0.7);
+    this.showStatusBanner(
+      `✓ Paid ${Math.abs(res.crownsDelta)} Cr Ashen Tithe to ${res.envoyName} — Reputation preserved!`,
+      4800,
+    );
+    this.speakTavernLine(`Tithe paid to ${res.envoyName}. The Orthodoxy withdraws for now.`);
+    this.syncUI();
+  }
+
+  private handleDefyHeretic(): void {
+    if (this.tutorialActive) return;
+    const res = this.engine.defyHereticEncounter();
+    if (!res.ok) return;
+    this.sound.playIngredientReturn();
+    const spot = this.customers.getHereticDeliverySpot();
+    this.particles.emitBurst(spot.tableLookPos, 0xef4444, 28, 0.75);
+    const rankTag = res.rankDropped ? ` · Demoted to ${res.newRank.label}` : '';
+    this.showStatusBanner(
+      `✗ Defied ${res.envoyName} · Kept Crowns, −${Math.abs(res.reputationDelta)}/10 Rep${rankTag}`,
+      5000,
+    );
+    this.speakTavernLine(`You defied ${res.envoyName}! Their sermons have cost you reputation.`);
+    this.syncUI();
+  }
+
   private handleCallWaiter(
     source: 'voice' | 'button' | 'spatial' | 'key' | 'bell',
     heardPhrase?: string,
@@ -1425,26 +1185,21 @@ export class CookingGameScene extends xb.Script {
     this.voiceListener?.suppressAcousticFor(1800);
 
     const snap = this.engine.getSnapshot();
-    this.activeDeliveryPatron = snap.currentOrder.patronName;
-    const deliverySpot = this.customers.getDeliverySpotForPatron(this.activeDeliveryPatron);
+    const targetName = snap.activeHereticEncounter
+      ? snap.activeHereticEncounter.envoy.name
+      : snap.currentOrder.patronName;
+    this.activeDeliveryPatron = targetName;
+    const deliverySpot = this.customers.getDeliverySpotForPatron(targetName);
     this.waiter.setDeliveryRoute(deliverySpot.standPos, deliverySpot.tableLookPos);
     this.waiter.summon();
     this.particles.emitBurst(this.kitchen.servingPassPos, 0x34d399, 14, 0.38);
 
     const hasDish = Boolean(snap.readyDish);
-    const prefix =
-      source === 'voice' && heardPhrase
-        ? `Heard "${heardPhrase}" — `
-        : source === 'bell'
-          ? 'Rang Service Bell — '
-          : 'Chef called "Hands" — ';
     if (hasDish) {
-      this.showStatusBanner(
-        `${prefix}Palmo is rushing the dish to ${this.activeDeliveryPatron}'s table!`,
-      );
-      this.speakTavernLine(`Hands! Palmo is rushing this remedy to ${this.activeDeliveryPatron}!`);
+      this.showStatusBanner(`Palmo delivering to ${targetName}…`, 3200);
+      this.speakTavernLine(`Hands! Palmo is rushing this dish to ${targetName}!`);
     } else {
-      this.showStatusBanner(`${prefix}Palmo is checking the pass (brew a curative dish first!).`);
+      this.showStatusBanner('Pass empty — brew a cure first.', 2800);
       this.speakTavernLine('Coming, Alchemist! Checking the serving pass.');
     }
     this.syncUI();
@@ -1453,18 +1208,21 @@ export class CookingGameScene extends xb.Script {
   private handleWaiterAtPass(): { hasDish: boolean; dishMesh: THREE.Group | null } {
     const snap = this.engine.getSnapshot();
     if (!snap.readyDish) {
-      this.showStatusBanner(
-        'Palmo: "The serving pass is empty, Alchemist — feed 2–3 curative ingredients to the Cauldron Monster first!"',
-      );
+      this.showStatusBanner('Pass empty — brew 2–3 ingredients first.', 3000);
       this.speakTavernLine('The pass is empty, Alchemist. Brew a remedy first!');
       this.syncUI();
       return { hasDish: false, dishMesh: null };
     }
 
     const orderBeforeServe = snap.currentOrder;
-    const servedPatron = orderBeforeServe.patronName;
+    const hereticBeforeServe = snap.activeHereticEncounter;
+    const servedPatron = hereticBeforeServe
+      ? hereticBeforeServe.envoy.name
+      : orderBeforeServe.patronName;
     this.activeDeliveryPatron = servedPatron;
-    const spot = this.customers.getDeliverySpotForPatron(servedPatron);
+    const spot = hereticBeforeServe
+      ? this.customers.getHereticDeliverySpot()
+      : this.customers.getDeliverySpotForPatron(servedPatron);
     this.waiter.setDeliveryRoute(spot.standPos, spot.tableLookPos);
 
     const mesh = this.platedDishMesh;
@@ -1489,14 +1247,13 @@ export class CookingGameScene extends xb.Script {
         }
       }
       this.showStatusBanner(
-        res.curedAilment
-          ? `Palmo grabbed the cure (${res.dish?.name ?? 'remedy'}) — gliding to heal ${servedPatron}!`
-          : `Palmo grabbed ${res.dish?.name ?? 'the dish'} — gliding up to ${servedPatron}'s dining table!`,
+        `Palmo carrying ${res.dish?.name ?? 'dish'} to ${servedPatron}…`,
+        3200,
       );
       this.speakTavernLine(
         res.curedAilment
-          ? `Curative ${res.dish?.name}! Rushing straight to heal ${servedPatron}!`
-          : `Serving ${res.dish?.name} to ${servedPatron}'s table!`,
+          ? `Curative ${res.dish?.name}! Rushing straight to ${servedPatron}!`
+          : `Serving ${res.dish?.name} to ${servedPatron}!`,
       );
     }
 
@@ -1510,52 +1267,164 @@ export class CookingGameScene extends xb.Script {
     this.pendingDeliveryResult = null;
     this.pendingDeliveryOrder = null;
 
-    const patron =
-      deliveredOrder?.patronName ??
-      this.activeDeliveryPatron ??
-      this.engine.getSnapshot().currentOrder.patronName;
+    const wasHereticServe = Boolean(result?.wasHereticServe);
+    const patron = wasHereticServe
+      ? this.activeDeliveryPatron ?? 'Orthodoxy Envoy'
+      : deliveredOrder?.patronName ??
+        this.activeDeliveryPatron ??
+        this.engine.getSnapshot().currentOrder.patronName;
 
     let burstPos: THREE.Vector3;
-    if (dishMesh) {
+    if (wasHereticServe) {
+      const spot = this.customers.getHereticDeliverySpot();
+      if (dishMesh) {
+        burstPos = this.customers.placeServedDishOnTable(patron, dishMesh);
+      } else {
+        burstPos = spot.platePos;
+      }
+    } else if (dishMesh) {
       burstPos = this.customers.placeServedDishOnTable(patron, dishMesh);
     } else {
       burstPos = this.customers.getDeliverySpotForPatron(patron).platePos;
     }
 
     const wasCure = Boolean(result?.curedAilment);
-    this.customers.triggerCelebrate(patron, wasCure);
+
+    if (wasHereticServe) {
+      if (wasCure) {
+        this.particles.emitBurst(burstPos, 0x34d399, 34, 0.85);
+        this.particles.emitBurst(burstPos, 0xf7c948, 26, 0.75);
+        this.sound.playUnlockRare();
+        const isConvert = result?.hereticOutcome === 'convert_healed';
+        const repStep = result?.reputationDelta ?? 0;
+        const skillStep = result?.skillProgressDelta ?? 0;
+        this.showStatusBanner(
+          isConvert
+            ? `★ Secret Zealot Cured! +${result?.earnedCrowns ?? 0} Cr · +${repStep}/10 Rep · +${skillStep}/10 Skill`
+            : `★ Orthodoxy Trial Passed! +${result?.earnedCrowns ?? 0} Cr · +${repStep}/10 Rep · +${skillStep}/10 Skill`,
+          5400,
+        );
+        this.speakTavernLine(
+          isConvert
+            ? `${patron} leaves in awe with a secret endowment!`
+            : `Triumph! ${patron} bows before your alchemy and lifts the embargo!`,
+        );
+      } else {
+        const fineMag = Math.abs(result?.incidentEntry?.crownsDelta ?? 110);
+        const repMag = Math.abs(result?.reputationDelta ?? 5);
+        this.particles.emitBurst(burstPos, 0xef4444, 32, 0.82);
+        this.sound.playIngredientReturn();
+        const rankDropText = result?.rankDropped ? ` · ${result.newRank.label}` : '';
+        this.showStatusBanner(
+          `✗ HERETIC BACKLASH! −${fineMag} Cr · −${repMag}/10 Rep${rankDropText} — Fix or Pay Tithe!`,
+          5600,
+        );
+        this.speakTavernLine(
+          `Disastrous! ${patron} denounces the brew! Cook the demanded dish or pay the tithe!`,
+        );
+      }
+      this.syncUI();
+      return;
+    }
 
     if (wasCure) {
+      this.customers.triggerCelebrate(patron, true);
       this.particles.emitBurst(burstPos, 0x34d399, 30, 0.78);
       this.particles.emitBurst(burstPos, 0xf7c948, 22, 0.65);
       this.sound.playUnlockRare();
 
       const snap = this.engine.getSnapshot();
-      const cureLine = deliveredOrder?.curedLine ?? '"I feel completely restored!"';
-      if (result?.storyJustCompleted) {
+      const arrivedTag = result?.newArrivedPatron
+        ? ` · ${result.newArrivedPatron.name} arrived`
+        : '';
+      const repStep = result?.reputationDelta ?? 0;
+      const skillStep = result?.skillProgressDelta ?? 0;
+      if (result?.hereticTriggered) {
+        const enc = result.hereticTriggered;
+        this.announceHereticArrival(
+          enc.envoy.name,
+          enc.disposition === 'hostile_ultimatum',
+          enc.demandedRecipeName,
+          enc.titheCrowns,
+        );
+      } else if (result?.storyJustCompleted) {
         this.showStatusBanner(
-          `★ GRAND HEARTH ALCHEMIST! ${patron} cured — all 4 patrons restored!`,
-          7000,
+          `★ Tavern Healed! ${patron} cured (+${result.earnedCrowns} Cr · +${repStep}/10 Rep · +${skillStep}/10 Skill)`,
+          5500,
         );
         this.speakTavernLine(`Splendid! ${patron} is cured! The entire tavern is healed!`);
         this.hud.showStoryComplete(snap);
+      } else if (result?.unlockedSkillBoon && result?.unlockedRankBoon) {
+        this.showStatusBanner(
+          `★ Lv.${result.unlockedSkillBoon.level} Boon: ${result.unlockedSkillBoon.boonName} & Rank: ${result.unlockedRankBoon.label} (${result.unlockedRankBoon.boonName})!`,
+          5800,
+        );
+        this.speakTavernLine(
+          `${patron} is cured! You unlocked ${result.unlockedSkillBoon.boonName} and reached ${result.unlockedRankBoon.label}!`,
+        );
+      } else if (result?.unlockedSkillBoon) {
+        this.showStatusBanner(
+          `★ Lv.${result.unlockedSkillBoon.level} Boon Unlocked: ${result.unlockedSkillBoon.boonName} (${result.unlockedSkillBoon.shortEffect})!`,
+          5400,
+        );
+        this.speakTavernLine(
+          `${patron} is cured! Alchemist skill reached level ${result.unlockedSkillBoon.level}, unlocking ${result.unlockedSkillBoon.boonName}!`,
+        );
+      } else if (result?.unlockedRankBoon) {
+        this.showStatusBanner(
+          `★ Rank Up: ${result.unlockedRankBoon.label} — Boon: ${result.unlockedRankBoon.boonName} (${result.unlockedRankBoon.boonShortEffect})!`,
+          5400,
+        );
+        this.speakTavernLine(
+          `${patron} is cured! Your tavern rose to ${result.unlockedRankBoon.label}!`,
+        );
       } else {
         this.showStatusBanner(
-          `✦ CURED! ${patron}: ${cureLine} (Ch. ${snap.currentChapter.chapterNumber}: ${snap.currentChapter.title})`,
-          6000,
+          `✓ Cured ${patron}! +${result?.earnedCrowns ?? 0} Cr · +${repStep}/10 Rep · +${skillStep}/10 Skill${arrivedTag}`,
+          4500,
         );
         this.speakTavernLine(`${patron} is cured! Next patient awaits your cauldron.`);
       }
     } else {
-      this.particles.emitBurst(burstPos, 0xf7c948, 18, 0.55);
-      this.sound.playWaiterServe();
-      const needed = deliveredOrder
-        ? getRecipeById(deliveredOrder.desiredRecipeId)?.name ?? 'the prescribed dish'
-        : 'the prescribed cure';
-      this.showStatusBanner(
-        `Served ${patron}, but their ${deliveredOrder?.ailmentName ?? 'ailment'} remains! Brew ${needed} to cure them.`,
-        5500,
+      // Consequence Schematic: Crimson malpractice reaction on the aggrieved 3D patron!
+      const isUnderInfused = result?.consequenceType === 'under_infused';
+      const fineMag = Math.abs(
+        result?.incidentEntry?.crownsDelta ?? (isUnderInfused ? 25 : 40),
       );
+      const repMag = Math.abs(
+        result?.reputationDelta ?? (isUnderInfused ? 2 : 4),
+      );
+      const skillMag = Math.abs(
+        result?.skillProgressDelta ?? (isUnderInfused ? 2 : 4),
+      );
+      const penaltyBadge = isUnderInfused
+        ? `✗ UNDER-INFUSED! −${fineMag} Cr · −${repMag}/10 Rep`
+        : `✗ WRONG DISH! −${fineMag} Cr · −${repMag}/10 Rep`;
+
+      this.customers.triggerWrongDish(patron, penaltyBadge);
+      this.particles.emitBurst(burstPos, 0xef4444, 28, 0.72);
+      this.particles.emitBurst(burstPos, 0xf97316, 14, 0.5);
+      this.sound.playIngredientReturn();
+
+      if (result?.hereticTriggered) {
+        const enc = result.hereticTriggered;
+        this.announceHereticArrival(
+          enc.envoy.name,
+          enc.disposition === 'hostile_ultimatum',
+          enc.demandedRecipeName,
+          enc.titheCrowns,
+        );
+      } else {
+        const rankDropText = result?.rankDropped ? ` · ${result.newRank.label}` : '';
+        const skillDropText = result?.skillDelta ? ` · Lv.${this.engine.getSnapshot().skillLevel}` : '';
+        this.showStatusBanner(
+          `✗ ${isUnderInfused ? 'Under-Infused' : 'Wrong Remedy'} · −${fineMag} Cr · −${repMag}/10 Rep · −${skillMag}/10 Skill${skillDropText}${rankDropText}`,
+          5200,
+        );
+        this.speakTavernLine(
+          `Oh no! Wrong remedy for ${patron}! You lost crowns and tavern standing.`,
+        );
+      }
     }
 
     this.syncUI();
@@ -1581,7 +1450,8 @@ export class CookingGameScene extends xb.Script {
       this.hud.setChronicleOpen(false);
     }
     this.hud.setGuideOpen(next);
-    this.guideCard.visible = next;
+    const isPresentingXR = Boolean(xb.core.renderer?.xr?.isPresenting);
+    this.guideCard.visible = isPresentingXR && next;
     this.syncUI();
   }
 
@@ -1630,16 +1500,17 @@ export class CookingGameScene extends xb.Script {
     this.hud.clearTransientStatus();
   }
 
-  private showStatusBanner(message: string, durationMs = 4500): void {
+  private showStatusBanner(message: string, durationMs = 4200): void {
     this.transientChangeMessage = message;
     this.transientChangeUntil = performance.now() + durationMs;
     this.hud.setTransientStatus(message, durationMs);
-    if (this.vrStatusText) {
-      this.vrStatusText.text = message;
-    }
-    if (this.cauldronChangeText) {
-      this.cauldronChangeText.text = message;
-      this.cauldronChangeText.style.color = '#fef08a';
+    if (this.spatialFormulaText) {
+      this.spatialFormulaText.text = message;
+      this.spatialFormulaText.style.color = message.startsWith('✗')
+        ? '#fca5a5'
+        : message.startsWith('✓') || message.startsWith('★')
+          ? '#6ee7b7'
+          : '#fef08a';
     }
   }
 
@@ -1651,9 +1522,7 @@ export class CookingGameScene extends xb.Script {
     this.hud.setMicStatus(status, detail, mode);
     this.updateSpatialVoiceButton(status, mode);
     if (status === 'blocked' || status === 'unsupported') {
-      this.showStatusBanner(detail, 5000);
-    } else if (status === 'listening') {
-      this.showStatusBanner(detail, 3500);
+      this.showStatusBanner('Mic blocked — click Mic or press H for Palmo.', 4000);
     }
   }
 
@@ -1664,31 +1533,31 @@ export class CookingGameScene extends xb.Script {
     this.lastVoiceBarStr = '';
 
     if (status === 'listening') {
-      this.voiceBaseLabel = mode === 'mic-vad' ? 'VR Mic: "Hands" ON' : 'Voice: "Hands" ON';
+      this.voiceBaseLabel = mode === 'mic-vad' ? 'Mic ON' : 'Listening';
       this.spatialVoiceBtn.label = this.voiceBaseLabel;
       this.spatialVoiceBtn.icon = 'mic';
       this.spatialVoiceBtn.style.backgroundColor = '#255c43';
       this.spatialVoiceBtn.style.borderColor = '#6ee7b7';
       this.spatialVoiceBtn.style.color = '#ecfdf5';
     } else if (status === 'starting') {
-      this.voiceBaseLabel = 'Starting Mic...';
+      this.voiceBaseLabel = 'Mic…';
       this.spatialVoiceBtn.label = this.voiceBaseLabel;
       this.spatialVoiceBtn.icon = 'mic';
       this.spatialVoiceBtn.style.backgroundColor = '#5c4119';
       this.spatialVoiceBtn.style.borderColor = '#fbbf24';
       this.spatialVoiceBtn.style.color = '#fef3c7';
     } else if (status === 'blocked') {
-      this.voiceBaseLabel = 'Allow Mic ("Hands")';
+      this.voiceBaseLabel = 'Allow Mic';
       this.spatialVoiceBtn.label = this.voiceBaseLabel;
       this.spatialVoiceBtn.icon = 'mic_off';
       this.spatialVoiceBtn.style.backgroundColor = '#7a222d';
       this.spatialVoiceBtn.style.borderColor = '#fca5a5';
       this.spatialVoiceBtn.style.color = '#fee2e2';
     } else {
-      this.voiceBaseLabel = 'Enable Voice "Hands"';
+      this.voiceBaseLabel = 'Mic';
       this.spatialVoiceBtn.label = this.voiceBaseLabel;
       this.spatialVoiceBtn.icon = 'mic';
-      this.spatialVoiceBtn.style.backgroundColor = '#2a3472';
+      this.spatialVoiceBtn.style.backgroundColor = '#242d66';
       this.spatialVoiceBtn.style.borderColor = '#38e8ff';
       this.spatialVoiceBtn.style.color = '#f4f7ff';
     }
@@ -1924,14 +1793,22 @@ export class CookingGameScene extends xb.Script {
     const snap = this.engine.getSnapshot();
     const waiterBusy = this.waiter.isBusy();
     const displayedPatientOrder = this.pendingDeliveryOrder ?? snap.currentOrder;
+    const seatedList = snap.seatedPatrons.includes(displayedPatientOrder.patronName)
+      ? snap.seatedPatrons
+      : [displayedPatientOrder.patronName, ...snap.seatedPatrons.slice(1)];
+    this.customers?.syncSeatedPatrons(seatedList);
     this.customers?.setActivePatron(displayedPatientOrder.patronName, {
       shortLabel: displayedPatientOrder.ailmentShortLabel,
       colorHex: displayedPatientOrder.ailmentColor,
       effect: displayedPatientOrder.ailmentEffect,
     });
+    this.customers?.syncHereticEnvoy(snap.activeHereticEncounter);
 
-    // Update 3D ingredient actor states & live dynamic plaques
-    const orderRecipe = getRecipeById(snap.currentOrder.desiredRecipeId);
+    // Update 3D ingredient actor states & live dynamic plaques (target Envoy's demanded recipe when visiting!)
+    const targetRecipeId = snap.activeHereticEncounter
+      ? snap.activeHereticEncounter.demandedRecipeId
+      : snap.currentOrder.desiredRecipeId;
+    const orderRecipe = getRecipeById(targetRecipeId);
     const dishMatchesOrder = Boolean(
       orderRecipe &&
         snap.readyDish &&
@@ -1949,54 +1826,83 @@ export class CookingGameScene extends xb.Script {
       actor.setOrderNeeded(neededForOrder);
     }
 
-    // Highlight active/recommended 3D Pinch Stations & update live readable plaques
+    // Highlight active/required 3D Pinch Stations & update live multi-tier plaques
     const preferredSpell = orderRecipe?.preferredSpell;
+    const reqHeat = orderRecipe?.requiredHeat;
+    const reqSwirl = orderRecipe?.minStirStacks ?? 0;
+    const reqGlaze = orderRecipe?.minGlazeStacks ?? 0;
     const canBrew = snap.selectedIngredients.length >= 2 && !snap.readyDish;
     const waiterState = this.waiter.getState();
 
+    const needMoreHeat = Boolean(reqHeat && heatLevelRank(snap.heatLevel) < heatLevelRank(reqHeat));
     const ignisStation = this.pinchStations.get('ignite');
-    ignisStation?.setHighlighted(snap.activeSpells.includes('ignite') || preferredSpell === 'ignite');
+    ignisStation?.setHighlighted(
+      snap.activeSpells.includes('ignite') || needMoreHeat || preferredSpell === 'ignite',
+    );
     ignisStation?.setStatusText(
       'IGNIS',
       snap.heatLevel === 'dragonfire'
-        ? 'DRAGONFIRE +35%'
+        ? '×2 DRAGONFIRE (+35%)'
         : snap.heatLevel === 'simmer'
-          ? 'SIMMER +15%'
-          : preferredSpell === 'ignite'
-            ? '★ ORDER SPELL'
-            : 'WARM · PINCH',
-      snap.heatLevel === 'dragonfire' ? '#fb923c' : '#ff9f1c',
+          ? reqHeat === 'dragonfire'
+            ? '×1 SIMMER · NEED ×2!'
+            : '×1 SIMMER (+15%)'
+          : reqHeat
+            ? `★ REQ: ${reqHeat.toUpperCase()}`
+            : preferredSpell === 'ignite'
+              ? '★ BONUS SPELL'
+              : 'WARM · PINCH',
+      snap.heatLevel === 'dragonfire' ? '#fb923c' : needMoreHeat ? '#38e8ff' : '#ff9f1c',
     );
 
+    const needMoreSwirl = reqSwirl > 0 && snap.stirStacks < reqSwirl;
     const swirlStation = this.pinchStations.get('stir');
-    swirlStation?.setHighlighted(snap.activeSpells.includes('stir') || preferredSpell === 'stir');
+    swirlStation?.setHighlighted(
+      snap.activeSpells.includes('stir') || needMoreSwirl || preferredSpell === 'stir',
+    );
     swirlStation?.setStatusText(
       'SWIRL',
       snap.stirStacks >= 3
         ? '×3 MAX (+54%)'
         : snap.stirStacks > 0
-          ? `×${snap.stirStacks} (+${snap.stirStacks * 18}%)`
-          : preferredSpell === 'stir'
-            ? '★ ORDER SPELL'
-            : '0/3 · PINCH',
-      snap.stirStacks > 0 ? '#38bdf8' : '#7dd3fc',
+          ? needMoreSwirl
+            ? `×${snap.stirStacks} · NEED ×${reqSwirl}!`
+            : `×${snap.stirStacks} (+${snap.stirStacks * 18}%)`
+          : reqSwirl > 0
+            ? `★ REQ: SWIRL ×${reqSwirl}`
+            : preferredSpell === 'stir'
+              ? '★ BONUS SPELL'
+              : '0/3 · PINCH',
+      needMoreSwirl ? '#fde047' : snap.stirStacks > 0 ? '#38bdf8' : '#7dd3fc',
     );
 
+    const glazeActive = snap.glazeStacks > 0;
+    const needMoreGlaze = reqGlaze > 0 && snap.glazeStacks < reqGlaze;
     const glazeStation = this.pinchStations.get('enchant');
-    const glazeActive = snap.activeSpells.includes('enchant');
-    glazeStation?.setHighlighted(glazeActive || preferredSpell === 'enchant');
+    glazeStation?.setHighlighted(
+      glazeActive || needMoreGlaze || preferredSpell === 'enchant',
+    );
+    const glazeLabel = GLAZE_TIER_LABELS[snap.glazeStacks] ?? 'Off';
+    const glazeBonus = GLAZE_TIER_BONUSES[snap.glazeStacks] ?? 0;
     glazeStation?.setStatusText(
       'GLAZE',
-      glazeActive
-        ? 'ACTIVE ✓ (+30%)'
-        : preferredSpell === 'enchant'
-          ? '★ ORDER SPELL'
-          : 'OFF · PINCH',
-      glazeActive ? '#4ade80' : '#fde047',
+      snap.glazeStacks >= 3
+        ? `×3 SOVEREIGN (+${glazeBonus}%)`
+        : snap.glazeStacks > 0
+          ? needMoreGlaze
+            ? `×${snap.glazeStacks} ${glazeLabel.toUpperCase()} · NEED ×${reqGlaze}!`
+            : `×${snap.glazeStacks} ${glazeLabel.toUpperCase()} (+${glazeBonus}%)`
+          : reqGlaze > 0
+            ? `★ REQ: GLAZE ×${reqGlaze}`
+            : preferredSpell === 'enchant'
+              ? '★ BONUS SPELL'
+              : '0/3 · PINCH',
+      needMoreGlaze ? '#38e8ff' : glazeActive ? '#4ade80' : '#fde047',
     );
 
     const brewStation = this.pinchStations.get('brew');
     const draggingOverMonster = Boolean(this.activeDrag?.overCauldron);
+    const preview = previewCauldronRecipe(snap);
     brewStation?.setHighlighted(canBrew || draggingOverMonster);
     brewStation?.setStatusText(
       'CAULDRON MONSTER',
@@ -2007,17 +1913,21 @@ export class CookingGameScene extends xb.Script {
           : snap.readyDish
             ? 'PLATED ON PASS →'
             : canBrew
-              ? `PINCH: BREW (${snap.selectedIngredients.length}/3)!`
+              ? preview.curesActivePatient
+                ? '★ PINCH: BREW CURE!'
+                : `PINCH: BREW (${snap.selectedIngredients.length}/3)`
               : snap.selectedIngredients.length === 1
                 ? '1/3 · FEED 1 MORE'
                 : 'DRAG 2–3 ITEMS IN',
       draggingOverMonster
         ? '#f0abfc'
-        : canBrew
+        : canBrew && preview.curesActivePatient
           ? '#34d399'
-          : snap.readyDish
-            ? '#fde047'
-            : '#d8b4fe',
+          : canBrew
+            ? '#f59e0b'
+            : snap.readyDish
+              ? '#fde047'
+              : '#d8b4fe',
     );
 
     const clearStation = this.pinchStations.get('clear');
@@ -2050,53 +1960,36 @@ export class CookingGameScene extends xb.Script {
       waiterBusy ? '#6ee7b7' : snap.readyDish ? '#f7c948' : '#38e8ff',
     );
 
-    // Update Center Live Cauldron & Latest-Change Readout Banner
-    if (this.cauldronSummaryText && this.cauldronChangeText) {
-      if (snap.readyDish) {
-        this.cauldronSummaryText.text = `PLATED ON PASS: ${snap.readyDish.name} (${snap.readyDish.crowns} Cr)  ·  POTENCY ${snap.readyDish.potency}%`;
-        this.cauldronSummaryText.style.color = '#6ee7b7';
-      } else {
-        const potItems =
-          snap.selectedIngredients.length > 0
-            ? snap.selectedIngredients.map((id) => getIngredientById(id).shortName).join(' + ')
-            : 'Empty';
-        const heatTag =
-          snap.heatLevel === 'dragonfire'
-            ? 'Dragonfire'
-            : snap.heatLevel === 'simmer'
-              ? 'Simmer'
-              : 'Warm';
-        const swirlTag = snap.stirStacks > 0 ? `  ·  Swirl ×${snap.stirStacks}` : '';
-        const glazeTag = glazeActive ? '  ·  Glazed ✓' : '';
-        this.cauldronSummaryText.text = `POT (${snap.selectedIngredients.length}/3): ${potItems}  ·  ${heatTag}${swirlTag}${glazeTag}  ·  ${snap.potency}%`;
-        this.cauldronSummaryText.style.color = canBrew ? '#6ee7b7' : '#f5cc78';
-      }
+    // Update ONE Unified Overhead Spatial Board (Immersive VR only)
+    const brief = buildCompactHudBrief(snap);
+    const isPresentingXR = Boolean(xb.core.renderer?.xr?.isPresenting);
+    if (this.spatialHudCard) {
+      this.spatialHudCard.visible =
+        this.sessionActive &&
+        !this.tutorialActive &&
+        isPresentingXR &&
+        !this.hud.isGuideOpen() &&
+        !this.hud.isChronicleOpen();
+      this.spatialStatsText.text = brief.statsLine;
+      this.spatialPatientText.text = `${brief.patronName} (${brief.ailmentShort})  →  ${brief.cureName}`;
       const hasActiveTransient =
         Boolean(this.transientChangeMessage) && performance.now() < this.transientChangeUntil;
       if (hasActiveTransient && this.transientChangeMessage) {
-        this.cauldronChangeText.text = this.transientChangeMessage;
-        this.cauldronChangeText.style.color = '#fef08a';
+        this.spatialFormulaText.text = this.transientChangeMessage;
+        this.spatialFormulaText.style.color = this.transientChangeMessage.startsWith('✗')
+          ? '#fca5a5'
+          : this.transientChangeMessage.startsWith('✓') || this.transientChangeMessage.startsWith('★')
+            ? '#6ee7b7'
+            : '#fef08a';
       } else {
         this.transientChangeMessage = null;
-        this.cauldronChangeText.text = snap.lastEventMessage;
-        this.cauldronChangeText.style.color = '#ffffff';
+        this.spatialFormulaText.text = brief.formulaLine;
+        this.spatialFormulaText.style.color =
+          brief.cureReadyInPot || brief.dishPlated ? '#6ee7b7' : '#38e8ff';
       }
+      this.spatialBrewBtn.disabled = !canBrew;
+      this.spatialWaiterBtn.disabled = waiterBusy;
     }
-
-    // Update Enlarged Left Patient Diagnosis & Cure Directions Card
-    const directions = buildOrderDirections(snap);
-    this.orderChapterText.text = directions.chapterLine;
-    this.orderAilmentText.text = `⚠ ${directions.ailmentLine}`;
-    this.orderAilmentText.style.color = snap.currentOrder.ailmentColor;
-    this.orderQuoteText.text = directions.symptomQuote;
-    this.orderDishTitleText.text = `CURE: ${directions.dishName}`;
-    this.orderPatronText.text = directions.patronLine;
-    this.orderDirectionsText.text = directions.stepsText;
-
-    // Update Right VR Kitchen Controls Card
-    this.vrStatusText.text = snap.lastEventMessage;
-    this.spatialBrewBtn.disabled = !canBrew;
-    this.spatialWaiterBtn.disabled = waiterBusy;
 
     const phoenixStatus = snap.unlockedRare.includes('phoenix_spice') ? 'UNLOCKED' : 'LOCKED';
     const dewStatus = snap.unlockedRare.includes('celestial_dew') ? 'UNLOCKED' : 'LOCKED';
@@ -2104,27 +1997,52 @@ export class CookingGameScene extends xb.Script {
       `• Phoenix Feather Spice [${phoenixStatus}]: Brew 2 dishes OR cast Ignis + Ember-Scale Drumstick.\n` +
       `• Celestial Dewdrop [${dewStatus}]: Say "Hands!" to serve 1 dish OR earn 180 Crowns.`;
 
-    // Update 2D medieval HUD
+    // Update 2D unified top HUD bar & slim cooktop dock
     this.hud.renderState(snap, waiterBusy);
 
     // Expose live observable telemetry attributes on document.body for verification
     document.body.dataset.crowns = String(snap.crowns);
+    document.body.dataset.reputation = String(snap.reputation);
+    document.body.dataset.repProgress = `${snap.repRankProgress}/${snap.repRankGoal}`;
+    document.body.dataset.tavernRank = snap.tavernRank.label;
+    document.body.dataset.skillLevel = String(snap.skillLevel);
+    document.body.dataset.skillProgress = `${snap.skillProgress}/${snap.skillProgressGoal}`;
+    document.body.dataset.activeBoons = String(snap.activeSkillBoons.length + 1);
+    document.body.dataset.mistakesMade = String(snap.mistakesMade);
     document.body.dataset.served = String(snap.dishesServed);
     document.body.dataset.ailmentsCured = String(snap.ailmentsCured);
     document.body.dataset.storyGoalCures = String(snap.storyGoalCures);
     document.body.dataset.storyChapter = String(snap.currentChapter.chapterNumber);
     document.body.dataset.storyCompleted = String(snap.storyCompleted);
-    document.body.dataset.activePatron = snap.currentOrder.patronName;
+    document.body.dataset.activePatron = snap.activeHereticEncounter
+      ? snap.activeHereticEncounter.envoy.name
+      : snap.currentOrder.patronName;
     document.body.dataset.activeAilment = snap.currentOrder.ailmentId;
     document.body.dataset.activeAilmentName = snap.currentOrder.ailmentName;
-    document.body.dataset.activeCureRecipe = snap.currentOrder.desiredRecipeId;
+    document.body.dataset.activeCureRecipe = targetRecipeId;
     document.body.dataset.activeCureIngredients = (orderRecipe?.required ?? []).join(',');
+    document.body.dataset.activeRequiredSpells = orderRecipe
+      ? getRecipeSpellRequirementTags(orderRecipe).join(',')
+      : '';
+    document.body.dataset.hereticActive = snap.activeHereticEncounter ? 'true' : 'false';
+    document.body.dataset.hereticEnvoy = snap.activeHereticEncounter?.envoy.name ?? '';
+    document.body.dataset.hereticDisposition = snap.activeHereticEncounter?.disposition ?? '';
+    document.body.dataset.hereticTier = snap.activeHereticEncounter?.tier.tierLabel ?? '';
+    document.body.dataset.hereticTithe = snap.activeHereticEncounter
+      ? String(snap.activeHereticEncounter.titheCrowns)
+      : '';
+    document.body.dataset.hereticNextIn = String(
+      Math.max(0, snap.nextHereticVisitAt - snap.patientsServedSinceHeretic),
+    );
+    document.body.dataset.glazeStacks = String(snap.glazeStacks);
+    document.body.dataset.seatedPatrons = snap.seatedPatrons.join(',');
+    document.body.dataset.recipeCount = String(RECIPES.length);
     document.body.dataset.selected = snap.selectedIngredients.join(',');
     document.body.dataset.dish = snap.readyDish ? snap.readyDish.name : '';
     document.body.dataset.waiter = this.waiter.getState();
     document.body.dataset.unlockedRare = snap.unlockedRare.join(',');
-    document.body.dataset.orderCardDish = directions.dishName;
-    document.body.dataset.orderCardSteps = directions.stepsText;
+    document.body.dataset.orderCardDish = brief.cureName;
+    document.body.dataset.orderCardSteps = brief.formulaLine;
   }
 
   update(): void {
@@ -2257,6 +2175,24 @@ export class CookingGameScene extends xb.Script {
 
     // Drive WebXR frame-synchronized microphone sound tracking for "Hands"
     this.voiceListener?.tick();
+
+    // Keep overhead spatial HUD synced to XR presentation mode & auto-clear expired transient alerts
+    if (this.spatialHudCard) {
+      const shouldShowSpatial =
+        this.sessionActive &&
+        !this.tutorialActive &&
+        isPresentingXR &&
+        !this.hud.isGuideOpen() &&
+        !this.hud.isChronicleOpen();
+      if (this.spatialHudCard.visible !== shouldShowSpatial) {
+        this.spatialHudCard.visible = shouldShowSpatial;
+      }
+    }
+    if (this.transientChangeMessage && performance.now() >= this.transientChangeUntil) {
+      this.transientChangeMessage = null;
+      this.hud.clearTransientStatus();
+      this.syncUI();
+    }
 
     // Update Astroneer Customer NPCs & Palmo the Floating Hand Monster Server
     this.customers.update(dt, this.elapsed);

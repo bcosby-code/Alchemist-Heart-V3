@@ -3,17 +3,40 @@ import assert from 'node:assert/strict';
 import {
   AILMENTS,
   BASE_INGREDIENTS,
+  CONSEQUENCE_SCHEMATIC,
+  HERETIC_DEMAND_TIERS,
+  HERETIC_ENVOYS,
+  HERETIC_FACTION_NAME,
+  HERETIC_MAX_VISIT_INTERVAL,
+  HERETIC_MIN_VISIT_INTERVAL,
+  INITIAL_CROWNS,
+  INITIAL_REPUTATION,
+  INITIAL_SKILL_LEVEL,
+  MAX_REPUTATION,
+  MAX_SKILL_LEVEL,
   RARE_INGREDIENTS,
+  RECIPES,
+  REP_STEPS_PER_RANK,
+  SEATED_PATRON_COUNT,
+  SKILL_LEVEL_BOONS,
+  SKILL_XP_PER_LEVEL,
   STORY_CHAPTERS,
   STORY_GOAL_CURES,
+  TAVERN_PATRONS,
+  TAVERN_STATUS_RANKS,
   VR_GESTURE_SCHEMATIC,
   CookingEngine,
+  buildCompactHudBrief,
   buildOrderDirections,
+  getHereticDemandTierForReputation,
   getRecipeById,
+  matchRecipe,
   parseVoiceCommand,
+  previewCauldronRecipe,
   clampPitchAngle,
   MIN_PITCH_RAD,
   MAX_PITCH_RAD,
+  type RecipeDef,
 } from './cookingEngine';
 import {
   AcousticHandsDetector,
@@ -37,10 +60,40 @@ import {
   type WebXRSessionManagerLike,
 } from '../xr/xrHandSession';
 
-test('defines exactly 5 base whimsical ingredients, 2 rare ingredients, 6 themed ailments, and Pinch-only cooktop schematic', () => {
+function castRequiredSpells(engine: CookingEngine, recipe: RecipeDef): void {
+  if (recipe.requiredHeat === 'simmer') {
+    engine.castSpell('ignite');
+  } else if (recipe.requiredHeat === 'dragonfire') {
+    engine.castSpell('ignite');
+    engine.castSpell('ignite');
+  }
+  if (recipe.minStirStacks) {
+    for (let i = 0; i < recipe.minStirStacks; i++) {
+      engine.castSpell('stir');
+    }
+  }
+  if (recipe.minGlazeStacks) {
+    for (let i = 0; i < recipe.minGlazeStacks; i++) {
+      engine.castSpell('enchant');
+    }
+  }
+  if (
+    recipe.preferredSpell &&
+    !recipe.requiredHeat &&
+    !recipe.minStirStacks &&
+    !recipe.minGlazeStacks
+  ) {
+    engine.castSpell(recipe.preferredSpell);
+  }
+}
+
+test('preserves 5 base & 2 rare ingredients while expanding to 18 recipes, 15 ailments, 10 patrons, and 4 consequence schematic rules', () => {
   assert.equal(BASE_INGREDIENTS.length, 5);
   assert.equal(RARE_INGREDIENTS.length, 2);
-  assert.equal(AILMENTS.length, 6);
+  assert.equal(RECIPES.length, 18);
+  assert.equal(AILMENTS.length, 15);
+  assert.equal(TAVERN_PATRONS.length, 10);
+  assert.equal(CONSEQUENCE_SCHEMATIC.length, 4);
   assert.equal(STORY_CHAPTERS.length, 5);
   for (const ailment of AILMENTS) {
     assert.ok(getRecipeById(ailment.cureRecipeId), `ailment ${ailment.id} must map to valid cure recipe`);
@@ -93,7 +146,7 @@ test('brewing matches recipes, applies spell multipliers, and unlocks rare ingre
   assert.equal(engine.isIngredientUnlocked('celestial_dew'), false);
   assert.equal(engine.selectIngredient('phoenix_spice').ok, false);
 
-  // Select 2 ingredients + cast spells
+  // Select 2 ingredients + cast Simmer (Ignis x1) + Swirl x1 -> matches drake_roast
   assert.equal(engine.selectIngredient('kraken_cutlet').ok, true);
   assert.equal(engine.selectIngredient('drake_drumstick').ok, true);
   engine.castSpell('ignite');
@@ -112,13 +165,165 @@ test('brewing matches recipes, applies spell multipliers, and unlocks rare ingre
   engine.selectIngredient('moonmilk_cheese');
   assert.equal(engine.brew().reason, 'pass_occupied');
 
-  // Serve dish via server ("Hands") -> earns crowns and unlocks Celestial Dewdrop
-  const serveRes = engine.serveReadyDish();
-  assert.equal(serveRes.ok, true);
-  assert.ok(serveRes.earnedCrowns > 0);
+  // Serve dish via server ("Hands") -> unlocks Celestial Dewdrop after 1st serve
+  // (Order #1 wanted astral_fondue, so drake_roast incurs wrong-dish penalty)
+  const wrongServeRes = engine.serveReadyDish();
+  assert.equal(wrongServeRes.ok, true);
+  assert.equal(wrongServeRes.curedAilment, false);
+  assert.equal(wrongServeRes.consequenceType, 'wrong_dish');
+  assert.ok(wrongServeRes.crownsDelta < 0);
   assert.equal(engine.isIngredientUnlocked('celestial_dew'), true);
   assert.equal(engine.getSnapshot().dishesServed, 1);
   assert.equal(engine.getSnapshot().readyDish, null);
+
+  // Now brew the exact cure for Order #1 (astral_fondue) -> earns positive crowns and cures patient
+  engine.castSpell('stir');
+  const cureBrew = engine.brew();
+  assert.equal(cureBrew.ok, true);
+  assert.equal(cureBrew.dish?.recipeId, 'astral_fondue');
+  const cureServe = engine.serveReadyDish();
+  assert.equal(cureServe.ok, true);
+  assert.equal(cureServe.curedAilment, true);
+  assert.ok(cureServe.earnedCrowns > 0);
+  assert.ok(cureServe.reputationDelta > 0);
+});
+
+test('multi-tier Ignis, Swirl, and Glaze spells unlock distinct advanced recipes from the same base ingredients', () => {
+  // Same pair: griffin_wing + moonmilk_cheese
+  const baseFondue = matchRecipe(['griffin_wing', 'moonmilk_cheese'], {
+    heatLevel: 'warm',
+    stirStacks: 1,
+    glazeStacks: 0,
+  });
+  assert.equal(baseFondue?.id, 'astral_fondue');
+
+  const velvetSouffle = matchRecipe(['griffin_wing', 'moonmilk_cheese'], {
+    heatLevel: 'warm',
+    stirStacks: 3,
+    glazeStacks: 1,
+  });
+  assert.equal(velvetSouffle?.id, 'velvet_vortex_souffle');
+
+  // Same pair: kraken_cutlet + drake_drumstick
+  const basicRoast = matchRecipe(['kraken_cutlet', 'drake_drumstick'], {
+    heatLevel: 'simmer',
+    stirStacks: 0,
+    glazeStacks: 0,
+  });
+  assert.equal(basicRoast?.id, 'drake_roast');
+
+  const infernoSear = matchRecipe(['kraken_cutlet', 'drake_drumstick'], {
+    heatLevel: 'dragonfire',
+    stirStacks: 0,
+    glazeStacks: 1,
+  });
+  assert.equal(infernoSear?.id, 'inferno_kraken_sear');
+
+  // Sovereign Glaze tier 3 + Ignis Simmer on kraken_cutlet + moonmilk_cheese
+  const underGlazed = matchRecipe(['kraken_cutlet', 'moonmilk_cheese'], {
+    heatLevel: 'simmer',
+    stirStacks: 0,
+    glazeStacks: 2,
+  });
+  assert.equal(underGlazed, null, 'glaze tier 2 should not unlock Sovereign Glaze tier 3 recipe');
+
+  const sovereignGratin = matchRecipe(['kraken_cutlet', 'moonmilk_cheese'], {
+    heatLevel: 'simmer',
+    stirStacks: 0,
+    glazeStacks: 3,
+  });
+  assert.equal(sovereignGratin?.id, 'sovereign_kraken_gratin');
+
+  // Rare triple-tiered Sovereign Panacea
+  const sovereignPanacea = matchRecipe(['phoenix_spice', 'celestial_dew'], {
+    heatLevel: 'dragonfire',
+    stirStacks: 2,
+    glazeStacks: 3,
+  });
+  assert.equal(sovereignPanacea?.id, 'sovereign_panacea');
+
+  // Live cauldron preview reports missing spell tiers before they are cast
+  const engine = new CookingEngine({ randomizeOrders: false });
+  engine.selectIngredient('griffin_wing');
+  engine.selectIngredient('moonmilk_cheese');
+  assert.equal(previewCauldronRecipe(engine.getSnapshot()).curesActivePatient, true);
+  // Stack glaze to 3 tiers and verify potency increases (100 + 5 Lv.1 Steady Ladle + 10 Rank 4 Trusted Tonic + 70 Glaze ×3 = 185)
+  engine.castSpell('enchant');
+  assert.equal(engine.getSnapshot().glazeStacks, 1);
+  engine.castSpell('enchant');
+  assert.equal(engine.getSnapshot().glazeStacks, 2);
+  engine.castSpell('enchant');
+  assert.equal(engine.getSnapshot().glazeStacks, 3);
+  assert.equal(engine.getSnapshot().potency, 185);
+});
+
+test('Consequence Schematic penalizes wrong meals and under-infused dishes with Crowns, 10-step Tavern Reputation/Rank, and Skill losses', () => {
+  const engine = new CookingEngine({ randomizeOrders: false, enableHereticVisits: false });
+  const startSnap = engine.getSnapshot();
+  assert.equal(startSnap.crowns, INITIAL_CROWNS);
+  assert.equal(startSnap.reputation, INITIAL_REPUTATION);
+  assert.equal(startSnap.skillLevel, INITIAL_SKILL_LEVEL);
+  assert.equal(startSnap.repRankProgress, 0);
+  assert.equal(startSnap.skillProgress, 0);
+  assert.equal(startSnap.tavernRank.label, 'Respected Apothecary');
+
+  // 1. Wrong-dish malpractice against Lady Isolde (needs astral_fondue)
+  // At Rep 30 (Respected 0/10) & Lv.2 (0/10): −4/10 Rep drops to 26 (Humble Tavern 6/10) & −4/10 Skill demotes to Lv.1 (6/10)!
+  engine.selectIngredient('kraken_cutlet');
+  engine.selectIngredient('drake_drumstick');
+  assert.equal(engine.brew().ok, true);
+  const wrong1 = engine.serveReadyDish();
+  assert.equal(wrong1.consequenceType, 'wrong_dish');
+  assert.equal(wrong1.crownsDelta, -40);
+  assert.equal(wrong1.reputationDelta, -4);
+  assert.equal(wrong1.skillProgressDelta, -4);
+  assert.equal(wrong1.skillDelta, -1);
+  assert.equal(wrong1.rankDropped, true);
+  assert.equal(wrong1.newRank.label, 'Humble Tavern');
+  assert.equal(engine.getSnapshot().crowns, 10);
+  assert.equal(engine.getSnapshot().reputation, 26);
+  assert.equal(engine.getSnapshot().repRankProgress, 6);
+  assert.equal(engine.getSnapshot().skillLevel, 1);
+  assert.equal(engine.getSnapshot().skillProgress, 6);
+  assert.equal(engine.getSnapshot().mistakesMade, 1);
+  assert.equal(engine.getSnapshot().consequenceHistory.length, 1);
+
+  // 2. Second wrong dish clamps crowns at 0, drops Rep to 22 (Humble 2/10), and drops Skill to Lv.1 (2/10)
+  engine.selectIngredient('glowcap_egg');
+  engine.selectIngredient('drake_drumstick');
+  assert.equal(engine.brew().ok, true);
+  const wrong2 = engine.serveReadyDish();
+  assert.equal(wrong2.consequenceType, 'wrong_dish');
+  assert.equal(engine.getSnapshot().crowns, 0);
+  assert.equal(engine.getSnapshot().reputation, 22);
+  assert.equal(engine.getSnapshot().skillLevel, 1);
+  assert.equal(engine.getSnapshot().skillProgress, 2);
+  assert.equal(engine.getSnapshot().tavernRank.label, 'Humble Tavern');
+  assert.equal(engine.getSnapshot().mistakesMade, 2);
+
+  // 3. Test under_infused consequence on first tiered order in fixed sequence (−2/10 Rep, −2/10 Skill)
+  for (let i = 0; i < 6; i++) {
+    const snap = engine.getSnapshot();
+    const cureDef = getRecipeById(snap.currentOrder.desiredRecipeId)!;
+    if (cureDef.requiredHeat || cureDef.minStirStacks || cureDef.minGlazeStacks) {
+      for (const ing of cureDef.required) {
+        engine.selectIngredient(ing);
+      }
+      assert.equal(engine.brew().ok, true);
+      const underRes = engine.serveReadyDish();
+      assert.equal(underRes.consequenceType, 'under_infused');
+      assert.equal(underRes.reputationDelta, -2);
+      assert.equal(underRes.skillProgressDelta, -2);
+      assert.equal(underRes.curedAilment, false);
+      assert.equal(engine.getSnapshot().consequenceHistory[0].kind, 'under_infused');
+      return;
+    }
+    for (const ing of cureDef.required) engine.selectIngredient(ing);
+    castRequiredSpells(engine, cureDef);
+    assert.equal(engine.brew().ok, true);
+    assert.equal(engine.serveReadyDish().curedAilment, true);
+  }
+  assert.fail('expected to encounter a multi-tier spell order within first 6 fixed orders');
 });
 
 test('toggling a selected ingredient removes it and supports up to 3 ingredients', () => {
@@ -177,7 +382,7 @@ test('buildOrderDirections shows patient ailment diagnosis, chapter header, and 
   assert.ok(!nextOrder.stepsText.includes('Moonmilk'));
 });
 
-test('alchemist storyline assigns random ailments, keeps wrong dishes non-curative, and completes after curing all 4 patrons', () => {
+test('alchemist storyline assigns random ailments across 10 patrons with dynamic 6-seat arrivals and completes after 4 cures', () => {
   // Deterministic seeded pseudo-RNG
   let seed = 42;
   const seededRng = () => {
@@ -185,35 +390,49 @@ test('alchemist storyline assigns random ailments, keeps wrong dishes non-curati
     return seed / 4294967296;
   };
 
-  const engine = new CookingEngine({ rng: seededRng, randomizeOrders: true });
+  const engine = new CookingEngine({
+    rng: seededRng,
+    randomizeOrders: true,
+    enableHereticVisits: false,
+  });
   const firstSnap = engine.getSnapshot();
   assert.equal(firstSnap.ailmentsCured, 0);
   assert.equal(firstSnap.currentChapter.chapterNumber, 1);
   assert.equal(firstSnap.storyCompleted, false);
+  assert.equal(firstSnap.seatedPatrons.length, SEATED_PATRON_COUNT);
+  assert.ok(
+    firstSnap.seatedPatrons.includes(firstSnap.currentOrder.patronName),
+    'active afflicted patient must be seated in the tavern',
+  );
 
-  // Serve a NON-matching dish first -> patron stays afflicted and ailment is NOT cured
+  // Serve a NON-matching dish first -> patron stays afflicted and penalty applies
   const wrongRecipe = AILMENTS.find((a) => a.cureRecipeId !== firstSnap.currentOrder.desiredRecipeId)!;
   const wrongRecipeDef = getRecipeById(wrongRecipe.cureRecipeId)!;
   for (const ing of wrongRecipeDef.required) {
     engine.selectIngredient(ing);
   }
+  castRequiredSpells(engine, wrongRecipeDef);
   assert.equal(engine.brew().ok, true);
   const wrongServe = engine.serveReadyDish();
   assert.equal(wrongServe.ok, true);
   assert.equal(wrongServe.curedAilment, false);
+  assert.ok(wrongServe.reputationDelta < 0);
   assert.equal(engine.getSnapshot().ailmentsCured, 0);
   assert.equal(engine.getSnapshot().currentOrder.patronName, firstSnap.currentOrder.patronName);
   assert.equal(engine.getSnapshot().currentOrder.ailmentId, firstSnap.currentOrder.ailmentId);
 
-  // Now cure all 4 patrons across the storyline arc
+  // Now cure 4 unique random patrons across the storyline arc
   const curedPatrons = new Set<string>();
   const seenAilments = new Set<string>();
+  const allSeatedSeen = new Set<string>(firstSnap.seatedPatrons);
   let prevAilment = '';
   let storyCompletedTriggered = false;
 
   for (let i = 0; i < STORY_GOAL_CURES; i++) {
     const snap = engine.getSnapshot();
     const order = snap.currentOrder;
+    assert.equal(snap.seatedPatrons.length, SEATED_PATRON_COUNT);
+    assert.ok(snap.seatedPatrons.includes(order.patronName));
     if (prevAilment) {
       assert.notEqual(order.ailmentId, prevAilment, 'should not repeat the exact same ailment back-to-back');
     }
@@ -225,13 +444,14 @@ test('alchemist storyline assigns random ailments, keeps wrong dishes non-curati
     for (const ing of cureDef.required) {
       engine.selectIngredient(ing);
     }
-    if (cureDef.preferredSpell) {
-      engine.castSpell(cureDef.preferredSpell);
-    }
+    castRequiredSpells(engine, cureDef);
     assert.equal(engine.brew().ok, true);
     const serveRes = engine.serveReadyDish();
     assert.equal(serveRes.curedAilment, true);
     assert.equal(serveRes.chapterAdvanced, true);
+    for (const seatName of engine.getSnapshot().seatedPatrons) {
+      allSeatedSeen.add(seatName);
+    }
     if (i === STORY_GOAL_CURES - 1) {
       storyCompletedTriggered = serveRes.storyJustCompleted;
     }
@@ -243,7 +463,8 @@ test('alchemist storyline assigns random ailments, keeps wrong dishes non-curati
   assert.equal(storyCompletedTriggered, true);
   assert.equal(finalSnap.currentChapter.chapterNumber, 5);
   assert.equal(finalSnap.cureHistory.length, STORY_GOAL_CURES);
-  assert.equal(curedPatrons.size, 4, 'all 4 unique tavern patrons should be cured across the 4-chapter story');
+  assert.equal(curedPatrons.size, 4, '4 unique tavern patrons should be cured across the 4-chapter story');
+  assert.ok(allSeatedSeen.size > SEATED_PATRON_COUNT, 'random arrivals should bring more than 6 unique patrons into the tavern over time');
   assert.ok(seenAilments.size >= 2, 'random ailment selection should assign varied ailments');
 
   // Verify Rare Mythic Dish acts as a Universal Panacea in endless mode!
@@ -590,4 +811,310 @@ test('requestHandTrackingVRSession and manager binding request immersive-vr with
     mode: 'immersive-vr',
     init: { optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'] },
   });
+});
+
+test('buildCompactHudBrief produces concise non-wordy HUD copy with live ingredient & spell ticks', () => {
+  const engine = new CookingEngine({ randomizeOrders: false });
+  const initial = buildCompactHudBrief(engine.getSnapshot());
+  assert.equal(initial.patronName, 'Lady Isolde');
+  assert.equal(initial.cureName, 'Moonmilk Griffin Fondue');
+  assert.equal(initial.shortRankLabel, 'Respected');
+  assert.equal(initial.cureReadyInPot, false);
+  assert.equal(initial.dishPlated, false);
+  assert.ok(initial.statsLine.includes('Cured 0/4'));
+  assert.ok(initial.statsLine.includes('50 Cr'));
+  assert.ok(initial.statsLine.includes('Respected 0/10'));
+  assert.ok(initial.statsLine.includes('Lv.2 (0/10)'));
+  assert.ok(initial.formulaLine.includes('○ Griffin Wing'));
+  assert.ok(initial.formulaLine.includes('○ Moonmilk'));
+
+  // Select ingredients + cast swirl -> ticks turn into ✓ and cureReadyInPot becomes true
+  engine.selectIngredient('griffin_wing');
+  engine.selectIngredient('moonmilk_cheese');
+  engine.castSpell('stir');
+  const readyInPot = buildCompactHudBrief(engine.getSnapshot());
+  assert.equal(readyInPot.cureReadyInPot, true);
+  assert.ok(readyInPot.formulaLine.includes('✓ Griffin Wing'));
+  assert.ok(readyInPot.formulaLine.includes('✓ Moonmilk'));
+  assert.ok(readyInPot.formulaLine.includes('✓ Swirl'));
+
+  // Brew dish -> switches concisely to Plated state prompting "Hands!"
+  assert.equal(engine.brew().ok, true);
+  const plated = buildCompactHudBrief(engine.getSnapshot());
+  assert.equal(plated.dishPlated, true);
+  assert.ok(plated.formulaLine.includes('Plated: Moonmilk Griffin Fondue'));
+  assert.ok(plated.formulaLine.includes('Hands!'));
+});
+
+test('Reputation Rank and Alchemist Skill require 10 steps per tier and unlock mechanically active Boons at every level', () => {
+  assert.equal(SKILL_XP_PER_LEVEL, 10);
+  assert.equal(REP_STEPS_PER_RANK, 10);
+  assert.equal(SKILL_LEVEL_BOONS.length, MAX_SKILL_LEVEL);
+  assert.equal(TAVERN_STATUS_RANKS.length, 6);
+  assert.equal(MAX_REPUTATION, 60);
+
+  const engine = new CookingEngine({ randomizeOrders: false, enableHereticVisits: false });
+  const start = engine.getSnapshot();
+  assert.equal(start.reputation, 30);
+  assert.equal(start.repRankProgress, 0);
+  assert.equal(start.repRankGoal, 10);
+  assert.equal(start.skillLevel, 2);
+  assert.equal(start.skillProgress, 0);
+  assert.equal(start.skillProgressGoal, 10);
+  assert.equal(start.activeSkillBoons.length, 2);
+  assert.equal(start.nextSkillBoon?.level, 3);
+  assert.equal(start.nextSkillBoon?.boonName, 'Swirl Mastery');
+
+  // Verify initial active boons: Lv.1 Steady Ladle (+5%) + Rank 4 Trusted Tonic (+10%) = 115 base potency
+  assert.equal(start.potency, 115);
+
+  // At Lv.2 (before Lv.3 Swirl Mastery), 1 Swirl adds +18% -> 133 potency
+  engine.castSpell('stir');
+  assert.equal(engine.getSnapshot().potency, 133);
+  engine.clearCauldron();
+
+  // Helper to serve exact cure for active order
+  const serveExactCure = () => {
+    const snap = engine.getSnapshot();
+    const cureDef = getRecipeById(snap.currentOrder.desiredRecipeId)!;
+    for (const ing of cureDef.required) engine.selectIngredient(ing);
+    castRequiredSpells(engine, cureDef);
+    assert.equal(engine.brew().ok, true);
+    return engine.serveReadyDish();
+  };
+
+  // First 9 exact cures advance both Rep and Skill from 0/10 up to 9/10 WITHOUT leveling up early!
+  for (let i = 1; i <= 9; i++) {
+    const res = serveExactCure();
+    assert.equal(res.curedAilment, true);
+    assert.equal(res.reputationDelta, 1);
+    assert.equal(res.skillProgressDelta, 1);
+    assert.equal(res.skillLeveledUp, false, `cure ${i}/10 must not level up early`);
+    assert.equal(res.rankPromoted, false, `cure ${i}/10 must not promote rank early`);
+    const snap = engine.getSnapshot();
+    assert.equal(snap.skillLevel, 2);
+    assert.equal(snap.skillProgress, i);
+    assert.equal(snap.reputation, 30 + i);
+    assert.equal(snap.repRankProgress, i);
+  }
+
+  // 10th exact cure completes 10/10 for BOTH Reputation Rank AND Skill Level -> unlocks both Boons!
+  const tenth = serveExactCure();
+  assert.equal(tenth.skillLeveledUp, true);
+  assert.equal(tenth.unlockedSkillBoon?.level, 3);
+  assert.equal(tenth.unlockedSkillBoon?.boonName, 'Swirl Mastery');
+  assert.equal(tenth.rankPromoted, true);
+  assert.equal(tenth.unlockedRankBoon?.id, 'renowned');
+  assert.equal(tenth.unlockedRankBoon?.boonName, "Patron's Generosity");
+
+  const lv3Snap = engine.getSnapshot();
+  assert.equal(lv3Snap.skillLevel, 3);
+  assert.equal(lv3Snap.skillProgress, 0);
+  assert.equal(lv3Snap.reputation, 40);
+  assert.equal(lv3Snap.repRankProgress, 0);
+  assert.equal(lv3Snap.tavernRank.label, 'Renowned Sanctuary');
+  assert.equal(lv3Snap.activeSkillBoons.length, 3);
+
+  // Verify Lv.3 Swirl Mastery (+22%/stack) + Rank 5 Patron's Generosity (+15% potency) mechanically!
+  // Base potency = 100 + 5 (Steady Ladle) + 15 (Patron's Generosity) = 120
+  assert.equal(lv3Snap.potency, 120);
+  engine.castSpell('stir');
+  assert.equal(engine.getSnapshot().potency, 142, 'Lv.3 Swirl Mastery should grant +22% instead of +18%');
+  engine.clearCauldron();
+
+  // Verify Rank 5 Patron's Generosity reduces wrong-dish Rep loss by 1 (from -4 to -3)
+  const repBeforeWrong = engine.getSnapshot().reputation;
+  const wrongOrder = engine.getSnapshot().currentOrder;
+  const wrongPair = wrongOrder.desiredRecipeId === 'drake_roast'
+    ? (['griffin_wing', 'glowcap_egg'] as const)
+    : (['kraken_cutlet', 'drake_drumstick'] as const);
+  engine.selectIngredient(wrongPair[0]);
+  engine.selectIngredient(wrongPair[1]);
+  assert.equal(engine.brew().ok, true);
+  const wrongRes = engine.serveReadyDish();
+  assert.equal(wrongRes.consequenceType, 'wrong_dish');
+  assert.equal(wrongRes.reputationDelta, -3, "Rank 5 Patron's Generosity should reduce wrong-dish Rep loss from -4 to -3");
+  assert.equal(engine.getSnapshot().reputation, repBeforeWrong - 3);
+
+  // Verify Mythic Rare Panacea grants +2/10 Rep and +2/10 Skill steps!
+  assert.equal(engine.isIngredientUnlocked('celestial_dew'), true);
+  const repBeforePanacea = engine.getSnapshot().reputation;
+  const skillProgBeforePanacea = engine.getSnapshot().skillProgress;
+  engine.selectIngredient('celestial_dew');
+  engine.selectIngredient('glowcap_egg');
+  assert.equal(engine.brew().ok, true);
+  const panaceaRes = engine.serveReadyDish();
+  assert.equal(panaceaRes.wasPanacea, true);
+  assert.equal(panaceaRes.reputationDelta, 2);
+  assert.equal(panaceaRes.skillProgressDelta, 2);
+  assert.equal(engine.getSnapshot().reputation, repBeforePanacea + 2);
+  assert.equal(engine.getSnapshot().skillProgress, skillProgBeforePanacea + 2);
+});
+
+test('The Ashen Orthodoxy visits randomly at least every 6-7 patients served and scales demands with Reputation', () => {
+  assert.equal(HERETIC_FACTION_NAME, 'The Ashen Orthodoxy');
+  assert.equal(HERETIC_MIN_VISIT_INTERVAL, 4);
+  assert.equal(HERETIC_MAX_VISIT_INTERVAL, 7);
+  assert.equal(HERETIC_ENVOYS.length, 4);
+  assert.equal(HERETIC_DEMAND_TIERS.length, TAVERN_STATUS_RANKS.length);
+
+  // 1. Verify monotonic demand scaling across all 6 Reputation ranks
+  for (let i = 1; i < HERETIC_DEMAND_TIERS.length; i++) {
+    const prev = HERETIC_DEMAND_TIERS[i - 1];
+    const curr = HERETIC_DEMAND_TIERS[i];
+    assert.ok(curr.titheCrowns > prev.titheCrowns, `Tier ${curr.rankIndex} tithe must exceed Tier ${prev.rankIndex}`);
+    assert.ok(curr.minRecipeWeight >= prev.minRecipeWeight, `Tier ${curr.rankIndex} complexity must not decrease`);
+    assert.ok(curr.rewardCrowns > prev.rewardCrowns, `Tier ${curr.rankIndex} reward must exceed Tier ${prev.rankIndex}`);
+    assert.ok(curr.failCrownsFine > prev.failCrownsFine, `Tier ${curr.rankIndex} fine must exceed Tier ${prev.rankIndex}`);
+  }
+
+  // Verify reputation lookup picks higher tiers as Rep rises
+  const tierLow = getHereticDemandTierForReputation(5);
+  const tierMid = getHereticDemandTierForReputation(30);
+  const tierMax = getHereticDemandTierForReputation(58);
+  assert.equal(tierLow.rankIndex, 1);
+  assert.equal(tierMid.rankIndex, 4);
+  assert.equal(tierMax.rankIndex, 6);
+  assert.ok(tierMax.titheCrowns > tierMid.titheCrowns && tierMid.titheCrowns > tierLow.titheCrowns);
+
+  // 2. Across 5 distinct RNG seeds, verify a Heretic visit ALWAYS triggers within 4..7 patients served (never > 7!)
+  for (const initialSeed of [7, 19, 42, 99, 777]) {
+    let seed = initialSeed;
+    const rng = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+    const engine = new CookingEngine({ rng, randomizeOrders: true, enableHereticVisits: true });
+    let visitAtServe = -1;
+    for (let serveNum = 1; serveNum <= HERETIC_MAX_VISIT_INTERVAL; serveNum++) {
+      const snap = engine.getSnapshot();
+      const cureDef = getRecipeById(snap.currentOrder.desiredRecipeId)!;
+      for (const ing of cureDef.required) engine.selectIngredient(ing);
+      castRequiredSpells(engine, cureDef);
+      assert.equal(engine.brew().ok, true);
+      const res = engine.serveReadyDish();
+      assert.equal(res.ok, true);
+      if (res.hereticTriggered) {
+        visitAtServe = serveNum;
+        break;
+      }
+    }
+    assert.ok(
+      visitAtServe >= HERETIC_MIN_VISIT_INTERVAL && visitAtServe <= HERETIC_MAX_VISIT_INTERVAL,
+      `seed ${initialSeed}: expected heretic visit between ${HERETIC_MIN_VISIT_INTERVAL} and ${HERETIC_MAX_VISIT_INTERVAL}, got ${visitAtServe}`,
+    );
+    assert.ok(engine.getSnapshot().activeHereticEncounter !== null);
+  }
+});
+
+test('Ashen Orthodoxy encounters support Culinary Trial pass/backlash, Pay Tithe, Defy, and Secret Convert outcomes', () => {
+  let seed = 101;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296;
+    return seed / 4294967296;
+  };
+  const engine = new CookingEngine({ rng, randomizeOrders: false, enableHereticVisits: true });
+
+  // 1. Hostile Ultimatum -> Wrong dish causes Backlash (fine + Rep loss) and Envoy STAYS until resolved!
+  const hostile = engine.triggerHereticEncounterNow('hostile_ultimatum');
+  assert.equal(hostile.disposition, 'hostile_ultimatum');
+  assert.equal(hostile.tier.rankIndex, 4); // Initial Rep 30 = Rank 4 (Respected)
+  assert.equal(hostile.titheCrowns, 180);
+
+  // Compact HUD brief switches smoothly to the visiting Envoy
+  const hudBrief = buildCompactHudBrief(engine.getSnapshot());
+  assert.equal(hudBrief.isHereticVisit, true);
+  assert.equal(hudBrief.patronName, hostile.envoy.name);
+  assert.equal(hudBrief.cureName, hostile.demandedRecipeName);
+
+  // Insufficient crowns cannot pay 180 Cr Tithe at start (50 Cr)
+  const poorTithe = engine.payHereticTithe();
+  assert.equal(poorTithe.ok, false);
+  assert.equal(poorTithe.reason, 'insufficient_crowns');
+
+  // Brew a wrong dish -> Heretic Backlash penalizes Crowns & Rep, Envoy remains active!
+  const wrongRecipe = RECIPES.find((r) => !r.rare && r.id !== hostile.demandedRecipeId)!;
+  for (const ing of wrongRecipe.required) engine.selectIngredient(ing);
+  castRequiredSpells(engine, wrongRecipe);
+  assert.equal(engine.brew().ok, true);
+  const backlash = engine.serveReadyDish();
+  assert.equal(backlash.wasHereticServe, true);
+  assert.equal(backlash.hereticOutcome, 'trial_failed');
+  assert.ok(backlash.crownsDelta < 0);
+  assert.ok(backlash.reputationDelta < 0);
+  assert.ok(engine.getSnapshot().activeHereticEncounter !== null, 'envoy must stay until player resolves the crisis');
+  assert.equal(engine.getSnapshot().activeHereticEncounter?.attemptsFailed, 1);
+
+  // Now brew the exact demanded Trial Dish -> passes trial, awards Crowns + Rep + Skill, clears envoy!
+  const demanded = getRecipeById(hostile.demandedRecipeId)!;
+  const crownsBeforeWin = engine.getSnapshot().crowns;
+  const repBeforeWin = engine.getSnapshot().reputation;
+  for (const ing of demanded.required) engine.selectIngredient(ing);
+  castRequiredSpells(engine, demanded);
+  assert.equal(engine.brew().ok, true);
+  const trialWin = engine.serveReadyDish();
+  assert.equal(trialWin.wasHereticServe, true);
+  assert.equal(trialWin.hereticOutcome, 'trial_passed');
+  assert.ok(trialWin.earnedCrowns >= hostile.rewardCrowns);
+  assert.equal(engine.getSnapshot().crowns, crownsBeforeWin + trialWin.earnedCrowns);
+  assert.equal(engine.getSnapshot().reputation, repBeforeWin + hostile.rewardRepSteps);
+  assert.equal(engine.getSnapshot().activeHereticEncounter, null);
+  assert.equal(engine.getSnapshot().hereticTrialsWon, 1);
+
+  // 2. Pay Tithe path: trigger another visit (now player has enough Crowns!) -> deducts Tithe, 0 Rep loss!
+  const visitForTithe = engine.triggerHereticEncounterNow('hostile_ultimatum');
+  const crownsBeforeTithe = engine.getSnapshot().crowns;
+  const repBeforeTithe = engine.getSnapshot().reputation;
+  const titheRes = engine.payHereticTithe();
+  assert.equal(titheRes.ok, true);
+  assert.equal(titheRes.outcome, 'tithe_paid');
+  assert.equal(titheRes.crownsDelta, -visitForTithe.titheCrowns);
+  assert.equal(titheRes.reputationDelta, 0);
+  assert.equal(engine.getSnapshot().crowns, crownsBeforeTithe - visitForTithe.titheCrowns);
+  assert.equal(engine.getSnapshot().reputation, repBeforeTithe);
+  assert.equal(engine.getSnapshot().activeHereticEncounter, null);
+
+  // 3. Defy path: keeps Crowns, loses scaled Rep, dismisses envoy!
+  const visitForDefy = engine.triggerHereticEncounterNow('hostile_ultimatum');
+  const crownsBeforeDefy = engine.getSnapshot().crowns;
+  const repBeforeDefy = engine.getSnapshot().reputation;
+  const defyRes = engine.defyHereticEncounter();
+  assert.equal(defyRes.ok, true);
+  assert.equal(defyRes.outcome, 'defied');
+  assert.equal(defyRes.crownsDelta, 0);
+  assert.equal(defyRes.reputationDelta, -visitForDefy.defyRepSteps);
+  assert.equal(engine.getSnapshot().crowns, crownsBeforeDefy);
+  assert.equal(engine.getSnapshot().reputation, repBeforeDefy - visitForDefy.defyRepSteps);
+  assert.equal(engine.getSnapshot().activeHereticEncounter, null);
+
+  // 4. Secret Convert path: positive twist (+40 extra Endowment Crowns), flips to hostile if botched!
+  const convert = engine.triggerHereticEncounterNow('secret_convert');
+  assert.equal(convert.disposition, 'secret_convert');
+  assert.equal(convert.rewardCrowns, convert.tier.rewardCrowns + 40);
+
+  // Botch Secret Convert once -> flips disposition to hostile_ultimatum!
+  const wrongForConvert = RECIPES.find((r) => !r.rare && r.id !== convert.demandedRecipeId)!;
+  for (const ing of wrongForConvert.required) engine.selectIngredient(ing);
+  castRequiredSpells(engine, wrongForConvert);
+  assert.equal(engine.brew().ok, true);
+  const botchedConvert = engine.serveReadyDish();
+  assert.equal(botchedConvert.hereticOutcome, 'trial_failed');
+  assert.equal(
+    engine.getSnapshot().activeHereticEncounter?.disposition,
+    'hostile_ultimatum',
+    'botching a secret convert should flip them into hostile backlash',
+  );
+  // Dismiss cleanly via defy and test a fresh Secret Convert healed properly
+  engine.defyHereticEncounter();
+  const convert2 = engine.triggerHereticEncounterNow('secret_convert');
+  const demanded2 = getRecipeById(convert2.demandedRecipeId)!;
+  for (const ing of demanded2.required) engine.selectIngredient(ing);
+  castRequiredSpells(engine, demanded2);
+  assert.equal(engine.brew().ok, true);
+  const convertWin = engine.serveReadyDish();
+  assert.equal(convertWin.wasHereticServe, true);
+  assert.equal(convertWin.hereticOutcome, 'convert_healed');
+  assert.ok(convertWin.earnedCrowns >= convert2.rewardCrowns);
+  assert.equal(engine.getSnapshot().activeHereticEncounter, null);
+  assert.ok(engine.getSnapshot().hereticHistory.length >= 6);
 });
